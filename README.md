@@ -58,6 +58,12 @@ Pause capture from the drawer menu or exclude exact app names or full paths in s
 
 App usage and unsent drafts are stored locally in `usage.json` and `drafts.json`. The `.bak` files mirror the latest successful snapshot, including cleared history. If a file is damaged, open **Settings → Permissions**, confirm recovery or a reset, then restart. GearFlow keeps the damaged original with a timestamped `.damaged-` suffix. It may contain private information. Copied diagnostics include only the OS, architecture, Go version and event counts for this run.
 
+## Automated releases
+
+Each push to `main` increments the patch number of the highest stable version tag, starting at `v2.0.2` for the first automated release. Once checks and builds pass on both platforms, GitHub Actions tags the commit and publishes the universal macOS DMG, portable Windows x64 EXE and `SHA256SUMS.txt` on [GitHub Releases](https://github.com/JerichoDing/GearFlow/releases). The automated macOS build uses ad hoc signing and has no notarization.
+
+Push an explicit tag such as `v2.1.0` to choose a version. Tags with suffixes such as `v2.1.0-rc.1` create prereleases. Rerunning a published build reuses the tag. Manual runs from the Actions page produce downloadable artifacts only.
+
 ## Build from source
 
 The project declares **Go 1.27.3** in `go.mod` and uses MyGo `v1.0.0-beta.10`. With a compatible Go toolchain installed:

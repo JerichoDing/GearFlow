@@ -3,15 +3,61 @@ name: Build desktop artifacts
 on:
   push:
     branches: [main]
-    tags: ['v*']
+    tags: ['v[0-9]*']
   workflow_dispatch:
+
+# Keep successive pushes in order while selecting and publishing patch versions.
+concurrency:
+  group: gearflow-desktop-${{ github.event_name }}
+  queue: max
 
 permissions:
   contents: read
 
 jobs:
+  checks:
+    uses: ./.github/workflows/desktop.yml
+
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.select.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Select the version for this commit
+        id: select
+        shell: python
+        run: |
+          import os, re, subprocess
+          def tags(*args):
+              return subprocess.check_output(["git", "tag", *args], text=True).splitlines()
+          def stable(names):
+              return [tuple(map(int, tag[1:].split("."))) for tag in names
+                      if re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag)]
+
+          if os.environ["GITHUB_REF_TYPE"] == "tag":
+              tag = os.environ["GITHUB_REF_NAME"]
+              if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?", tag):
+                  raise SystemExit("Expected vX.Y.Z or vX.Y.Z-rc.1")
+              version = tag[1:]
+          elif os.environ["GITHUB_EVENT_NAME"] == "workflow_dispatch":
+              version = "0.0.0-manual." + os.environ["GITHUB_RUN_NUMBER"]
+          else:
+              # Reuse the published version on reruns. 2.0.1 was the last local build.
+              existing = stable(tags("--points-at", "HEAD"))
+              major, minor, patch = max(stable(tags()), default=(2, 0, 1))
+              selected = max(existing) if existing else (major, minor, patch + 1)
+              version = ".".join(map(str, selected))
+          print("Building GearFlow", version)
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              print("version=" + version, file=output)
+
   build:
     name: Build ${{ matrix.platform }}
+    needs: version
     strategy:
       fail-fast: false
       matrix:
@@ -19,68 +65,97 @@ jobs:
           - runner: macos-latest
             platform: darwin/universal
             artifact: macos-universal
-            files: build/release/darwin-universal/*.dmg
           - runner: windows-latest
             platform: windows/amd64
             artifact: windows-amd64
-            files: build/release/windows-amd64/GearFlow.exe
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      PLATFORM: ${{ matrix.platform }}
+      ARTIFACT: ${{ matrix.artifact }}
     steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-          cache: true
-
-      - name: Select build version
-        id: version
+      - name: Package desktop app
         shell: bash
         run: |
-          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
-            version="${GITHUB_REF_NAME#v}"
-          else
-            version="0.0.0-main.${GITHUB_RUN_NUMBER}"
-          fi
-          echo "value=$version" >> "$GITHUB_OUTPUT"
-
-      - name: Build desktop app
-        shell: bash
-        run: |
-          args=(build -o build/release -platform '${{ matrix.platform }}' -version '${{ steps.version.outputs.value }}')
-          if [[ '${{ matrix.platform }}' == darwin/universal ]]; then
+          set -euo pipefail
+          args=(build -o build/release -platform "$PLATFORM" -version "$VERSION")
+          if [[ "$PLATFORM" == darwin/universal ]]; then
             args+=(-sign - -skip-notarize)
           else
             args+=(-skip-installer)
           fi
           go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.10 "${args[@]}"
-
-      - name: Upload build artifact
-        uses: actions/upload-artifact@v4
+          mkdir -p packages
+          dest="packages/GearFlow-$VERSION-$ARTIFACT"
+          if [[ "$PLATFORM" == darwin/universal ]]; then
+            mv build/release/darwin-universal/*.dmg "$dest.dmg"
+            hdiutil verify "$dest.dmg"
+          else
+            mv build/release/windows-amd64/GearFlow.exe "$dest.exe"
+          fi
+      - uses: actions/upload-artifact@v7
         with:
           name: gearflow-${{ matrix.artifact }}
-          path: ${{ matrix.files }}
+          path: packages/*
           if-no-files-found: error
           retention-days: 30
 
   release:
-    name: Publish tagged release
-    if: github.event_name == 'push' && github.ref_type == 'tag'
-    needs: build
+    name: Publish v${{ needs.version.outputs.version }}
+    if: github.event_name == 'push'
+    needs: [version, checks, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      GH_REPO: ${{ github.repository }}
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
-          path: release-assets
+          path: packages
           pattern: gearflow-*
           merge-multiple: true
-
-      - name: Create GitHub Release
+      - name: Tag the tested commit and publish both packages
         env:
           GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
-        run: gh release create "$TAG" release-assets/* --title "GearFlow $TAG" --generate-notes
+        working-directory: packages
+        run: |
+          set -euo pipefail
+          tag="v$VERSION"
+          files=("GearFlow-$VERSION-macos-universal.dmg" "GearFlow-$VERSION-windows-amd64.exe")
+          for file in "${files[@]}"; do
+            test -s "$file"
+          done
+          sha256sum "${files[@]}" > SHA256SUMS.txt
+          files+=(SHA256SUMS.txt)
+
+          # A tag must always identify the commit that produced the packages.
+          if ! gh api "repos/$GH_REPO/git/ref/tags/$tag" --silent 2>/dev/null; then
+            [[ "$GITHUB_REF_TYPE" == branch ]]
+            gh api "repos/$GH_REPO/git/refs" -f ref="refs/tags/$tag" -f sha="$GITHUB_SHA" --silent
+          fi
+          [[ "$(gh api "repos/$GH_REPO/commits/refs/tags/$tag" --jq .sha)" == "$GITHUB_SHA" ]]
+
+          if existing=$(gh release view "$tag" --json isDraft,url); then
+            if [[ "$(jq -r .isDraft <<< "$existing")" == true ]]; then
+              gh release upload "$tag" "${files[@]}" --clobber
+              gh release edit "$tag" --draft=false
+            fi
+          else
+            args=(--verify-tag --title "GearFlow $tag" --generate-notes)
+            if [[ "$VERSION" == *-* ]]; then
+              args+=(--prerelease)
+            fi
+            gh release create "$tag" "${files[@]}" "${args[@]}" \
+              --notes "macOS universal DMG (ad hoc signed, not notarized) and Windows x64 portable EXE. SHA256SUMS.txt contains both checksums."
+          fi
+          gh release view "$tag" --json url,assets,isDraft | jq -e --arg dmg "${files[0]}" --arg exe "${files[1]}" '
+            select(.isDraft == false and ([.assets[] | select(.size > 0) | .name] | contains([$dmg, $exe, "SHA256SUMS.txt"]))) | .url'
