@@ -1,0 +1,19 @@
+{
+  "name": "GearFlow",
+  "identifier": "com.jericho.GearSys",
+  "icon": "assets/brand/app-icon.png",
+  "out": "build",
+  "macos": {
+    "signingIdentity": "Developer ID Application: Xihu Ding (XZMKPL5R57)",
+    "infoPlist": {
+      "LSUIElement": true
+    },
+    "notarize": {
+      "keychainProfile": "GearFlow-Notary"
+    }
+  },
+  "i18n": {
+    "dir": "locales",
+    "source": "en"
+  }
+}
