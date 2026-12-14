@@ -41,7 +41,7 @@ func sampleEntries(t *testing.T) []clipEntry {
 		t.Fatal(err)
 	}
 	entries = append(entries[:1], append([]clipEntry{e}, entries[1:]...)...)
-	fileData, err := transfer.FileData("/Users/demo/Documents/Design Notes.pdf")
+	fileData, err := transfer.FileData(filepath.Join(t.TempDir(), "Documents", "Design Notes.pdf"))
 	if err != nil {
 		t.Fatal(err)
 	}

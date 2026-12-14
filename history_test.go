@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"testing"
 	"time"
 
@@ -81,7 +82,7 @@ func TestHistoryPersistsDeduplicatesAndBounds(t *testing.T) {
 			t.Fatal("history order changed")
 		}
 	}
-	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0600 {
+	if info, err := os.Stat(path); err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0600) {
 		t.Fatalf("private history file permissions: %v %v", info, err)
 	}
 }

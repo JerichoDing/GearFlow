@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -55,7 +56,7 @@ func TestChatHistoryLifecycleAndSnapshots(t *testing.T) {
 		t.Fatalf("lost persisted conversation: %#v", got)
 	}
 	info, err := os.Stat(path)
-	if err != nil || info.Mode().Perm() != 0600 {
+	if err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0600) {
 		t.Fatalf("history permissions: %v, %v", info, err)
 	}
 	if err := reopened.Delete(first.ID); err != nil {
