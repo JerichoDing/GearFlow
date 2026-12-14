@@ -76,12 +76,12 @@ func windowsApplicationNames(app mygo.InstalledApp, reusable *bool) applicationN
 	var resources []string
 	executable := ""
 	item := windowsAppShellItem(app.Path)
-	if item != 0 {
+	if item != nil {
 		defer winCOMCall(item, 2)
 		// Shell display names are read in the current system language. Additional
 		// languages are available only where the app publishes resource names or
 		// executable version metadata; there is no automatic name translation.
-		var display uintptr
+		var display *uint16
 		if int32(winCOMCall(item, 5, 0, uintptr(unsafe.Pointer(&display)))) >= 0 {
 			add(windowsTakeAppName(display))
 		}
@@ -98,7 +98,7 @@ func windowsApplicationNames(app mygo.InstalledApp, reusable *bool) applicationN
 		}
 		executable = windowsAppProperty(item, "System.Link.TargetParsingPath")
 		if executable == "" {
-			var path uintptr
+			var path *uint16
 			if int32(winCOMCall(item, 5, 0x80058000, uintptr(unsafe.Pointer(&path)))) >= 0 {
 				executable = windowsTakeAppName(path)
 			}
@@ -151,24 +151,24 @@ func windowsReadLocalizedAppResources(read func(), get func() ([]uint16, bool), 
 	return true
 }
 
-func windowsAppShellItem(path string) uintptr {
+func windowsAppShellItem(path string) *winCOMObject {
 	if path == "" || len(path) > 32768 || strings.IndexByte(path, 0) >= 0 {
-		return 0
+		return nil
 	}
 	p, err := syscall.UTF16PtrFromString(path)
 	if err != nil {
-		return 0
+		return nil
 	}
 	iid := winGUID{0x7e9fb0d3, 0x919f, 0x4307, [8]byte{0xab, 0x2e, 0x9b, 0x18, 0x60, 0x31, 0x0c, 0x93}}
-	var item uintptr
+	var item *winCOMObject
 	hr, _, _ := appNamesShell.NewProc("SHCreateItemFromParsingName").Call(uintptr(unsafe.Pointer(p)), 0, uintptr(unsafe.Pointer(&iid)), uintptr(unsafe.Pointer(&item)))
 	if int32(hr) < 0 {
-		return 0
+		return nil
 	}
 	return item
 }
 
-func windowsAppProperty(item uintptr, name string) string {
+func windowsAppProperty(item *winCOMObject, name string) string {
 	p, err := syscall.UTF16PtrFromString(name)
 	if err != nil {
 		return ""
@@ -178,21 +178,21 @@ func windowsAppProperty(item uintptr, name string) string {
 	if int32(hr) < 0 {
 		return ""
 	}
-	var value uintptr
+	var value *uint16
 	if int32(winCOMCall(item, 17, uintptr(unsafe.Pointer(&key)), uintptr(unsafe.Pointer(&value)))) < 0 {
 		return ""
 	}
 	return windowsTakeAppName(value)
 }
 
-func windowsTakeAppName(p uintptr) string {
-	if p == 0 {
+func windowsTakeAppName(p *uint16) string {
+	if p == nil {
 		return ""
 	}
-	defer appNamesOLE.NewProc("CoTaskMemFree").Call(p)
+	defer appNamesOLE.NewProc("CoTaskMemFree").Call(uintptr(unsafe.Pointer(p)))
 	var value []uint16
 	for i := uintptr(0); i < 32768; i++ {
-		r := *(*uint16)(unsafe.Pointer(p + i*2))
+		r := *(*uint16)(unsafe.Add(unsafe.Pointer(p), i*2))
 		if r == 0 {
 			return string(utf16.Decode(value))
 		}

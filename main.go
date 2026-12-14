@@ -11,10 +11,17 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
 type application struct {
+	damaged         []damagedFile
+	settingsBlocked bool
+	shortcutProblem error
+	toast           *mygo.Window
+	toastID         uint64
+
 	shortcutRecording bool
 	settings          appSettings
 	preferences       *settingsPanel
@@ -55,6 +62,7 @@ func main() {
 		}
 		if a.ai != nil {
 			a.ai.stop()
+			a.ai.saveDrafts()
 		}
 		if a.permissions != nil {
 			a.permissions.Close()
@@ -64,6 +72,7 @@ func main() {
 		}
 		if a.clips != nil {
 			a.clips.cancelPendingPaste()
+			releasePasteTarget(a.search.target)
 			releasePasteTarget(a.clips.target)
 			a.clips.store.close()
 		}
@@ -81,7 +90,8 @@ func (a *application) ready() {
 	var settingsErr error
 	a.settings, settingsErr = readSettings(configPath("settings.json"))
 	if settingsErr != nil {
-		log.Printf("load settings: %v", settingsErr)
+		a.settingsBlocked = true
+		a.protect(configPath("settings.json"), locales.Settings, func(path string) error { _, e := readSettings(path); return e })
 	}
 	a.permissions = newPermissionPanel()
 	a.search = newLauncher()
@@ -89,17 +99,21 @@ func (a *application) ready() {
 	a.search.openSettings = a.showSettings
 	a.search.enableShortcut = func() { a.permissions.Show("input") }
 	a.search.shortcutText.Set(shortcutDisplay(a.settings.SearchShortcut))
-	a.search.panel = newPanel("GearFlow Search", width, height, a.search.view)
 	store, err := openHistory(historyPath())
 	if err != nil {
-		log.Printf("history load: %v", err)
+		a.protect(historyPath(), locales.ClipHistory, func(path string) error { _, err := readHistory(path); return err })
 	}
 	a.clips = newClipboardPanel(store)
 	a.clips.setPlacement(a.settings.ClipboardPlacement)
 	a.clips.panel = newPanel("GearFlow Clipboard", 1100, clipboardHeight, a.clips.view)
 	a.clips.enablePaste = func() { a.permissions.Show("paste") }
-	a.clips.openSettings = a.showSettings
-	a.clips.enabled = a.settings.ClipboardEnabled
+	a.clips.openSettings = func() { a.showSettings(); a.preferences.tab.Set("clipboard") }
+	a.clips.configure(a.settings)
+	a.clips.notify = a.notifyCopy
+	a.clips.toAI = a.addDraft
+	if a.settingsBlocked {
+		a.clips.enabled = false
+	}
 	a.clips.autoPaste = a.settings.AutoPaste
 	a.clips.shortcutText.Set(shortcutDisplay(a.settings.ClipboardShortcut))
 	a.clips.store.limit = a.settings.ClipboardLimit
@@ -108,12 +122,23 @@ func (a *application) ready() {
 	a.preferences = newSettingsPanel(a)
 	a.preferences.language.Set(mygo.App.ChosenLocale())
 	a.ai = newAIPanel(a)
+	a.search.connect(a)
+	a.search.panel = newPanel("GearFlow Search", width, height, a.search.view)
+	if a.ai.store.loadErr != nil {
+		a.protect(configPath("ai-history.json"), locales.ChatHistory, func(path string) error { _, err := OpenChatStore(path); return err })
+	}
+	if len(a.damaged) > 0 {
+		a.search.problem.Show(locales.StoreBlocked)
+	}
+
 	a.configurePanel(a.search.panel, a.search.hide)
 	a.configurePanel(a.clips.panel, a.clips.hide)
 	a.stopClipboard = mygo.Clipboard.OnChanged(a.clips.capture)
-	a.clips.capture()
+	if a.settings.ExcludedApps == "" && a.settings.ExpiryDays == 0 {
+		a.clips.capture()
+	}
 	if err := a.registerShortcuts(a.settings); err != nil {
-		a.search.notice.Show(err.Error)
+		incident("shortcut_register")
 	}
 	a.refreshCommand()
 	a.makeTray()
@@ -138,7 +163,14 @@ func (a *application) ready() {
 				return
 			case <-ticker.C:
 				a.search.panel.Update(func() {
+					if a.quitting {
+						return
+					}
 					a.clips.canPaste.Set(platformCanPaste())
+					a.clips.maintenance()
+					if a.shortcutProblem != nil && !a.shortcutRecording {
+						a.registerShortcuts(a.settings)
+					}
 					a.permissions.Refresh()
 					a.refreshCommand()
 				})
@@ -174,7 +206,16 @@ func (a *application) showSearch() {
 	if a.ai != nil && a.ai.window != nil {
 		a.ai.window.Hide()
 	}
+	target := a.clips.target
+	a.clips.target = nativeTarget{}
 	a.clips.hide()
+	if target.PID == 0 && !a.search.panel.IsVisible() {
+		target = platformPasteTarget()
+	}
+	if target.PID != 0 {
+		releasePasteTarget(a.search.target)
+		a.search.target = target
+	}
 	a.search.show()
 }
 func (a *application) toggleSearch() {
@@ -189,8 +230,10 @@ func (a *application) toggleClipboard() {
 		a.clips.hide()
 		return
 	}
+	target := a.search.target
+	a.search.target = nativeTarget{}
 	a.search.hide()
-	a.clips.show()
+	a.clips.showWithTarget(target)
 }
 
 func (a *application) makeTray() {
@@ -281,7 +324,16 @@ func (a *application) registerShortcuts(v appSettings) error {
 			}
 		}
 	}
-	return errors.Join(failures...)
+	previous := a.shortcutProblem
+	a.shortcutProblem = errors.Join(failures...)
+	if a.search != nil {
+		if a.shortcutProblem != nil {
+			a.search.bindingError.Show(a.shortcutProblem.Error)
+		} else if previous != nil {
+			a.search.bindingError.Set("")
+		}
+	}
+	return a.shortcutProblem
 }
 func (a *application) refreshCommand() {
 	if a.shortcutRecording {
@@ -309,22 +361,35 @@ func (a *application) refreshCommand() {
 	}
 }
 func (a *application) applySettings(v appSettings) error {
+	if a.settingsBlocked {
+		return messageError(locales.StoreBlocked)
+	}
 	old := a.settings
+	rollback := func(cause error) error {
+		if err := a.registerShortcuts(old); err != nil {
+			incident("shortcut_restore")
+			return errors.Join(cause, messageError(locales.ShortcutRestore), err)
+		}
+		return cause
+	}
 	if e := a.registerShortcuts(v); e != nil {
-		_ = a.registerShortcuts(old)
-		return e
+		return rollback(e)
 	}
 	if e := writeSettings(configPath("settings.json"), v); e != nil {
-		_ = a.registerShortcuts(old)
-		return e
+		return rollback(e)
 	}
 	a.settings = v
+	a.ai.modelLabel.Set(modelSummary(v))
+	a.ai.configured.Set(v.AIModel != "" && v.AIBaseURL != "")
+	if v.AIModel != old.AIModel || v.AIBaseURL != old.AIBaseURL || v.LocalTools != old.LocalTools {
+		a.ai.mode.Set(replyMode{})
+	}
 	a.updateTrayMenu()
 	a.search.shortcutText.Set(shortcutDisplay(v.SearchShortcut))
 	a.search.notice.Set("")
 	a.refreshCommand()
 	a.clips.shortcutText.Set(shortcutDisplay(v.ClipboardShortcut))
-	a.clips.enabled = v.ClipboardEnabled
+	a.clips.configure(v)
 	a.clips.autoPaste = v.AutoPaste
 	a.clips.setPlacement(v.ClipboardPlacement)
 	a.clips.store.limit = v.ClipboardLimit
@@ -332,4 +397,25 @@ func (a *application) applySettings(v appSettings) error {
 	a.clips.store.save()
 	a.clips.refresh()
 	return nil
+}
+
+func (a *application) notifyCopy() {
+	if a.quitting {
+		return
+	}
+	if a.toast == nil {
+		a.toast = mygo.NewWindow(mygo.WindowOptions{Title: "GearFlow", Panel: true, Hidden: true, Frameless: true, DisableFocus: true, Width: 320, Height: 44, CornerRadius: 10, Content: ui.View(func() { materialRoot(); ui.Text(locales.ManualPaste).Style(s.Padding(12)) })})
+	}
+	area := mygo.Screen.DisplayNearestPoint(mygo.Screen.CursorScreenPoint()).WorkArea
+	a.toast.SetPosition(area.X+(area.Width-320)/2, area.Y+area.Height-84)
+	a.toast.ShowInactive()
+	a.toastID++
+	n := a.toastID
+	time.AfterFunc(2*time.Second, func() {
+		a.toast.Update(func() {
+			if n == a.toastID {
+				a.toast.Hide()
+			}
+		})
+	})
 }

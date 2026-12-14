@@ -21,7 +21,13 @@ func (p *clipboardPanel) view() {
 			if scope == "favorites" && !e.Favorite {
 				continue
 			}
-			if q == "" || strings.Contains(strings.ToLower(e.Text+" "+e.Title+" "+e.Source+" "+e.Kind+" "+e.kindLabel()+" "+e.sourceLabel()), q) {
+			if k := p.kind.Get(); k != "" && e.Kind != k {
+				continue
+			}
+			if src := p.source.Get(); src != "" && e.Source != src {
+				continue
+			}
+			if matchesClip(e, q) {
 				result = append(result, e)
 			}
 		}
@@ -38,7 +44,18 @@ func (p *clipboardPanel) view() {
 	}, sameEntries)
 	ui.Watch(p.query.Get, func(string, string) { p.scroll.ScrollTo(0, 0) })
 	ui.Watch(p.scope.Get, func(string, string) { p.scroll.ScrollTo(0, 0) })
-	ui.Shortcut(0, ui.KeyEscape, p.hide)
+	ui.Shortcut(0, ui.KeyEscape, func() {
+		if p.preview.Peek() != "" {
+			p.closePreview()
+		} else {
+			p.hide()
+		}
+	})
+	ui.Shortcut(ui.Cmd, ui.KeyK, func() {
+		if p.preview.Peek() == "" {
+			p.menu.Set(!p.menu.Peek())
+		}
+	})
 	ui.Shortcut(0, ui.KeyLeft, func() { p.move(-1) })
 	ui.Shortcut(0, ui.KeyRight, func() { p.move(1) })
 	ui.Shortcut(0, ui.KeyUp, func() { p.move(-1) })
@@ -49,12 +66,11 @@ func (p *clipboardPanel) view() {
 		ui.Column().Style(s.Padding(10, 18), s.Gap(8), s.NoShrink(true)).Children(func() {
 			ui.Row().Style(s.Gap(9), s.Align(s.Center)).Children(func() {
 				icon("clipboard", 19).Style(s.TextColor(designAccentInk))
-				ui.Text("GearFlow Clipboard").Style(s.FontSize(15), s.FontWeight(600))
+				ui.Text(locales.ClipboardTab).Style(s.FontSize(15), s.FontWeight(600))
 				ui.Text(func() string { return fmt.Sprint(len(p.entries.Get())) }).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted), s.Padding(2, 6), s.Radius(5), s.Background(designMuted))
 				ui.Box().Style(s.Grow(1))
-				ui.Show(func() bool { return p.shortcutText.Get() != "" }, func() {
-					ui.Text(p.shortcutText).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted), s.Padding(4, 7), s.Radius(5), s.Background(designMuted), s.NoShrink(true))
-				})
+				ui.Show(func() bool { return p.placement.Get() != "right" && p.shortcutText.Get() != "" }, func() { ui.Text(p.shortcutText).Style(mutedText()) })
+				p.toolbar()
 				iconButton("settings", locales.ClipboardSettings(), func() { p.openSettings() }).Style(s.Width(28), s.Height(28))
 			})
 			ui.Row().Style(s.Gap(10), s.Align(s.Center), s.Dynamic(func() s.Attr {
@@ -97,18 +113,19 @@ func (p *clipboardPanel) view() {
 		ui.Divider()
 		ui.Box().Style(s.Grow(1), s.Height(0)).Children(func() {
 			ui.ScrollView().Style(s.Grow(1), s.Gap(clipCardGap), s.Padding(12, 18), s.Background(designMuted), s.Dynamic(func() s.Attr {
-				if p.placement.Get() == "right" {
+				if p.compact.Get() || p.placement.Get() == "right" {
 					return s.Of(s.Overflow(s.Scroll), s.Direction(s.Vertical), s.Align(s.Stretch))
 				}
 				return s.Of(s.Overflow(s.ScrollX), s.Direction(s.Horizontal), s.Align(s.Start))
 			})).TrackScroll(p.scroll).Children(func() {
-				ui.For(p.filtered, func(e clipEntry) string { return e.ID }, p.card)
+				ui.Show(p.compact, func() { ui.For(p.filtered, func(e clipEntry) string { return e.ID }, p.compactRow) })
+				ui.Show(func() bool { return !p.compact.Get() }, func() { ui.For(p.filtered, func(e clipEntry) string { return e.ID }, p.card) })
 			})
 			ui.Show(func() bool { return len(p.filtered.Get()) == 0 }, func() {
 				ui.Column().Style(s.Position(s.Absolute), s.Top(44), s.Left(24), s.Right(24), s.Align(s.Center), s.Gap(10)).Children(func() {
 					icon("clipboard", 28).Style(s.TextColor(s.Palette.TextMuted))
 					ui.Text(func() string {
-						if p.query.Get() != "" {
+						if p.query.Get() != "" || p.source.Get() != "" || p.kind.Get() != "" {
 							return locales.NoHistoryMatches()
 						}
 						if p.scope.Get() == "favorites" {
@@ -128,17 +145,38 @@ func (p *clipboardPanel) view() {
 		ui.Divider()
 		ui.Row().Style(s.Padding(6, 18), s.Gap(6), s.Align(s.Center), s.NoShrink(true), s.Height(34)).Children(func() {
 			ui.Text(func() string {
+				if p.store.loadErr != nil {
+					return locales.StoreBlocked()
+				}
+				if p.saveFailed.Get() {
+					return locales.SaveBlocked()
+				}
+				if p.paused.Get() {
+					return locales.CapturePaused()
+				}
 				if msg := p.status.Get(); msg != "" {
 					return msg
 				}
 				return locales.PasteHint()
 			}).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted), s.Grow(1), s.MinWidth(0), s.SingleLine(true))
+			ui.Show(p.undoable, func() { actionButton("arrow-left", locales.UndoDelete(), false, p.undo).Style(s.Height(26)) })
 			ui.Show(func() bool { return !p.canPaste.Get() }, func() {
 				iconButton("shield", locales.EnablePaste(), func() { p.enablePaste() }).Style(s.Width(24), s.Height(24))
 			})
-			ui.Show(func() bool { return p.placement.Get() != "right" }, func() { keyCap("← →"); hint(locales.Select()); keyCap("↵"); hint(locales.Paste()) })
+			ui.Show(func() bool { return p.placement.Get() != "right" }, func() {
+				ui.Text(func() string {
+					if p.compact.Get() {
+						return "↑ ↓"
+					}
+					return "← →"
+				}).Style(mutedText())
+				hint(locales.Select())
+				keyCap("↵")
+				hint(locales.Paste())
+			})
 			keyCap("esc")
 		})
+		ui.Show(func() bool { return p.preview.Get() != "" }, p.previewPane)
 	})
 }
 
@@ -210,6 +248,9 @@ func (p *clipboardPanel) sourceIcon(e clipEntry) *ui.Bitmap {
 	if data, err := mygo.Shell.FileIcon(e.SourcePath, 80); err == nil {
 		bitmap, _ = ui.DecodeBitmap(data)
 	}
+	if len(p.sourceIcons) >= 96 {
+		clear(p.sourceIcons)
+	}
 	p.sourceIcons[e.SourcePath] = bitmap
 	return bitmap
 }
@@ -254,35 +295,23 @@ func (p *clipboardPanel) card(e clipEntry) {
 				p.chosen.Set(e.ID)
 			}
 		})
-		card.ContextMenu(func(m *ui.Menu) {
-			m.Item(locales.Copy()).OnClick(func() { p.chosen.Set(e.ID); p.useSelected(true) })
-			label := locales.Favorites()
-			if p.isFavorite(e.ID) {
-				label = locales.Unfavorite()
-			}
-			m.Item(label).OnClick(func() { p.toggleFavorite(e.ID) })
-			m.Item(locales.DeleteEntry()).OnClick(func() { p.store.remove(e.ID); delete(p.images, e.ID); p.refresh() })
-		})
+		card.ContextMenu(func(m *ui.Menu) { p.entryMenu(m, e) })
 		card.Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-				ui.Row().Style(s.Height(62), s.Padding(10, 12), s.Gap(10), s.Align(s.Center), s.NoShrink(true), s.Background(s.Hex("#303033")), s.TextColor(s.Hex("#ffffff"))).Children(func() {
+				ui.Row().Style(s.Height(52), s.Padding(10, 12), s.Gap(10), s.Align(s.Center), s.NoShrink(true), s.Background(designMuted), s.TextColor(designAccentInk)).Children(func() {
 					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(4)).Children(func() {
 						ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() { icon(kindIcon(e.Kind), 15); ui.Text(e.kindLabel).Style(s.FontSize(14), s.FontWeight(600)) })
-						ui.Text(func() string { return relativeTime(e.CreatedAt, p.clock.Get()) }).Style(s.FontSize(10), s.TextColor(s.Hex("#e4e4e7")))
+						ui.Text(func() string { return relativeTime(e.CreatedAt, p.clock.Get()) }).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted))
 					})
 					if bitmap := p.sourceIcon(e); bitmap != nil {
-						ui.Image(bitmap).Style(s.Width(40), s.Height(40), s.NoShrink(true)).Label(e.sourceLabel)
+						ui.Image(bitmap).Style(s.Width(28), s.Height(28), s.NoShrink(true)).Label(e.sourceLabel)
 					} else {
-						ui.Avatar(e.sourceLabel(), nil).Style(s.Width(36), s.Height(36), s.Radius(8), s.Background(s.Hex("#ffffff")), s.TextColor(s.Hex("#303033")))
+						ui.Avatar(e.sourceLabel(), nil).Style(s.Width(28), s.Height(28), s.Radius(8), s.Background(designAccentSoft), s.TextColor(designAccentInk))
 					}
 				})
 				ui.Box().Style(s.Grow(1), s.Height(0), s.Padding(12), s.Overflow(s.Clip)).Children(func() {
 					if e.Kind == "图片" {
-						if bitmap := p.thumbnail(e); bitmap != nil {
-							ui.Image(bitmap).Fit(ui.Contain).Style(s.Width(s.Fill), s.Height(s.Fill), s.Radius(6))
-						} else {
-							ui.Text(locales.PreviewUnavailable()).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-						}
+						clipImage(e, 440, 260)
 					} else if e.Kind == "文件" {
 						ui.Column().Style(s.Gap(8), s.Align(s.Center), s.Width(s.Fill)).Children(func() {
 							icon("file", 44).Style(s.TextColor(designAccentInk))
@@ -298,7 +327,9 @@ func (p *clipboardPanel) card(e clipEntry) {
 							if preview == "" {
 								preview = e.displayTitle()
 							}
-							ui.Text(truncateRunes(preview, 320)).Style(s.FontSize(13), s.LineHeight(1.5), s.TextColor(s.Palette.Text))
+							ui.Spans(func() []ui.Span {
+								return matchSpans(truncateRunes(preview, 320), strings.ToLower(strings.TrimSpace(p.query.Get())))
+							}).Style(s.FontSize(13), s.LineHeight(1.5), s.TextColor(s.Palette.Text))
 						})
 					}
 				})

@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"image"
 	"image/png"
-	"log"
 	"math"
 	"mygo-demo/locales"
 	"slices"
@@ -29,24 +28,33 @@ const (
 )
 
 type clipboardPanel struct {
+	excluded                              string
+	paused, compact, undoable, saveFailed *ui.Signal[bool]
+	source, kind, editing, preview        *ui.Signal[string]
+	deleted                               clipEntry
+	deletedAt                             time.Time
+	notify                                func()
+	toAI                                  func(string)
+	menu                                  *ui.Signal[bool]
+
 	enabled, autoPaste bool
 	openSettings       func()
 	shortcutText       *ui.Signal[string]
 
-	panel           *mygo.Window
-	store           *historyStore
-	entries         *ui.Signal[[]clipEntry]
-	query           *ui.Signal[string]
-	scope           *ui.Signal[string]
-	placement       *ui.Signal[string]
-	sourceIcons     map[string]*ui.Bitmap
-	chosen          *ui.Signal[string]
-	status          *liveText
-	canPaste        *ui.Signal[bool]
-	filtered        *ui.Memo[[]clipEntry]
-	input           ui.Element
-	scroll          *ui.ScrollState
-	images          map[string]*ui.Bitmap
+	panel       *mygo.Window
+	store       *historyStore
+	entries     *ui.Signal[[]clipEntry]
+	query       *ui.Signal[string]
+	scope       *ui.Signal[string]
+	placement   *ui.Signal[string]
+	sourceIcons map[string]*ui.Bitmap
+	chosen      *ui.Signal[string]
+	status      *liveText
+	canPaste    *ui.Signal[bool]
+	filtered    *ui.Memo[[]clipEntry]
+	input       ui.Element
+	scroll      *ui.ScrollState
+
 	clock           *ui.Signal[time.Time]
 	target          nativeTarget
 	animation       uint64
@@ -61,8 +69,17 @@ type clipboardPanel struct {
 }
 
 func newClipboardPanel(store *historyStore) *clipboardPanel {
-	p := &clipboardPanel{enabled: true, autoPaste: true, openSettings: func() {}, shortcutText: ui.NewSignal(shortcutDisplay(clipboardAccelerator)), store: store, entries: ui.NewSignalFunc(slices.Clone(store.entries), func(a, b []clipEntry) bool { return false }), query: ui.NewSignal(""), chosen: ui.NewSignal(""), status: newLiveText(), canPaste: ui.NewSignal(false), scroll: ui.NewScrollState(), images: map[string]*ui.Bitmap{}, clock: ui.NewSignal(time.Now()), viewport: 1100, enablePaste: func() {}, paste: platformPaste}
+	p := &clipboardPanel{enabled: true, autoPaste: true, openSettings: func() {}, shortcutText: ui.NewSignal(shortcutDisplay(clipboardAccelerator)), store: store, entries: ui.NewSignalFunc(slices.Clone(store.entries), func(a, b []clipEntry) bool { return false }), query: ui.NewSignal(""), chosen: ui.NewSignal(""), status: newLiveText(), canPaste: ui.NewSignal(false), scroll: ui.NewScrollState(), clock: ui.NewSignal(time.Now()), viewport: 1100, enablePaste: func() {}, paste: platformPaste}
 	p.scope = ui.NewSignal("all")
+	p.paused = ui.NewSignal(false)
+	p.saveFailed = ui.NewSignal(false)
+	p.compact = ui.NewSignal(false)
+	p.undoable = ui.NewSignal(false)
+	p.source = ui.NewSignal("")
+	p.kind = ui.NewSignal("")
+	p.editing = ui.NewSignal("")
+	p.preview = ui.NewSignal("")
+	p.menu = ui.NewSignal(false)
 	p.placement = ui.NewSignal("bottom")
 	p.sourceIcons = map[string]*ui.Bitmap{}
 	p.viewportHeight = clipboardHeight
@@ -131,9 +148,12 @@ func entryDetail(e clipEntry) string {
 	return locales.CharacterCount(utf8.RuneCountInString(e.Text))
 }
 func truncateRunes(v string, n int) string {
-	r := []rune(v)
-	if len(r) > n {
-		return string(r[:n]) + "…"
+	count := 0
+	for i := range v {
+		if count >= n {
+			return v[:i] + "…"
+		}
+		count++
 	}
 	return v
 }
@@ -151,11 +171,7 @@ func relativeTime(at, now time.Time) string {
 	}
 }
 
-func (p *clipboardPanel) thumbnail(e clipEntry) *ui.Bitmap {
-	if b, ok := p.images[e.ID]; ok {
-		return b
-	}
-	p.images[e.ID] = nil
+func decodeClipImage(e clipEntry, w, h float64) *ui.Bitmap {
 	b, err := e.data().Read(transfer.PNG)
 	if err != nil {
 		return nil
@@ -168,7 +184,7 @@ func (p *clipboardPanel) thumbnail(e clipEntry) *ui.Bitmap {
 	if err != nil {
 		return nil
 	}
-	ratio := math.Min(440/float64(cfg.Width), 260/float64(cfg.Height))
+	ratio := math.Min(w/float64(cfg.Width), h/float64(cfg.Height))
 	ratio = math.Min(ratio, 1)
 	dst := image.NewRGBA(image.Rect(0, 0, max(1, int(float64(cfg.Width)*ratio)), max(1, int(float64(cfg.Height)*ratio))))
 	xdraw.ApproxBiLinear.Scale(dst, dst.Bounds(), src, src.Bounds(), xdraw.Src, nil)
@@ -177,14 +193,15 @@ func (p *clipboardPanel) thumbnail(e clipEntry) *ui.Bitmap {
 		return nil
 	}
 	bitmap, _ := ui.DecodeBitmap(encoded.Bytes())
-	p.images[e.ID] = bitmap
+
 	return bitmap
 }
 
 func (p *clipboardPanel) refresh() {
-	for id := range p.images {
-		if !slices.ContainsFunc(p.store.entries, func(e clipEntry) bool { return e.ID == id }) {
-			delete(p.images, id)
+	if id := p.preview.Peek(); id != "" {
+		if _, ok := p.entry(id); !ok {
+			p.preview.Set("")
+			p.editing.Set("")
 		}
 	}
 	p.entries.Set(slices.Clone(p.store.entries))
@@ -194,12 +211,19 @@ func (p *clipboardPanel) refresh() {
 	p.clock.Set(time.Now())
 }
 func (p *clipboardPanel) capture() {
-	if !p.enabled {
+	expected := p.lastWritten
+	recording := p.enabled && !p.paused.Peek() && p.store.loadErr == nil
+	if !recording && expected == "" {
+		p.pasteGeneration++
 		return
 	}
-	expected := p.lastWritten
 	p.lastWritten = ""
 	if isPrivateClipboard(mygo.Clipboard.AvailableFormats()) {
+		p.pasteGeneration++
+		return
+	}
+	source := platformFrontApp()
+	if excludedSource(source, p.excluded) && expected == "" {
 		p.pasteGeneration++
 		return
 	}
@@ -208,7 +232,6 @@ func (p *clipboardPanel) capture() {
 		p.pasteGeneration++
 		return
 	}
-	source := platformFrontApp()
 	e, err := entryFromData(data, source.Name, time.Now())
 	if err != nil {
 		p.pasteGeneration++
@@ -218,11 +241,17 @@ func (p *clipboardPanel) capture() {
 		return
 	}
 	p.pasteGeneration++
+	if !recording || excludedSource(source, p.excluded) {
+		return
+	}
 	e.SourcePath = source.AppPath
 	p.store.add(e)
 	p.refresh()
 }
 func (p *clipboardPanel) move(by int) {
+	if p.preview.Peek() != "" {
+		return
+	}
 	rows := p.filtered.Peek()
 	if len(rows) == 0 {
 		return
@@ -230,40 +259,69 @@ func (p *clipboardPanel) move(by int) {
 	i := slices.IndexFunc(rows, func(e clipEntry) bool { return e.ID == p.chosen.Peek() })
 	i = max(0, min(i+by, len(rows)-1))
 	p.chosen.Set(rows[i].ID)
-	if p.placement.Peek() == "right" {
+	if p.compact.Peek() {
+		p.scroll.ScrollTo(0, max(0, float32(i*60-60)), ui.Smooth)
+	} else if p.placement.Peek() == "right" {
 		p.scroll.ScrollTo(0, max(0, float32(i*(clipCardHeight+clipCardGap))-float32(p.viewportHeight-clipCardHeight)/2), ui.Smooth)
 	} else {
 		p.scroll.ScrollTo(max(0, float32(i*(clipCardWidth+clipCardGap))-float32(p.viewport-clipCardWidth)/2), 0, ui.Smooth)
 	}
 }
 func (p *clipboardPanel) useSelected(copyOnly bool) {
-	p.pasteGeneration++
+	if p.preview.Peek() != "" {
+		return
+	}
 	rows := p.filtered.Peek()
 	i := slices.IndexFunc(rows, func(e clipEntry) bool { return e.ID == p.chosen.Peek() })
 	if i < 0 {
 		return
 	}
-	e := rows[i]
+	p.deliver(rows[i], copyOnly, false, &p.target, p.hide)
+}
+func (p *clipboardPanel) deliver(e clipEntry, copyOnly, plain bool, origin *nativeTarget, dismiss func()) bool {
+	p.pasteGeneration++
+	if _, ok := p.entry(e.ID); !ok {
+		p.status.Show(locales.EntryMissingNow)
+		return false
+	}
+	if plain {
+		if e.Text == "" {
+			return false
+		}
+		stripped, err := entryFromData(transfer.TextData(e.Text), e.Source, time.Now())
+		if err != nil {
+			return false
+		}
+		stripped.SourcePath = e.SourcePath
+		e = stripped
+	}
 	p.lastWritten = e.ID
 	if err := p.write(e.data()); err != nil {
 		p.lastWritten = ""
 		p.status.Show(locales.CopyFailed)
-		log.Printf("clipboard write: %v", err)
-		return
+		incident("clipboard_write")
+		return false
 	}
 	e.CreatedAt = time.Now()
-	p.store.add(e)
-	p.refresh()
+	// Reusing a record may reorder it. Do not capture a new representation
+	// while capture is disabled, paused or blocked by a damaged file.
+	if _, known := p.entry(e.ID); known || (p.enabled && !p.paused.Peek() && p.store.loadErr == nil) {
+		p.store.add(e)
+		p.refresh()
+	}
 	p.status.Show(func() string { return locales.CopiedHint(shortcutDisplay("CmdOrCtrl+V")) })
 	if copyOnly {
-		return
+		return true
 	}
-	target := p.target
-	p.target = nativeTarget{}
-	p.hide()
+	target := *origin
+	*origin = nativeTarget{}
+	dismiss()
 	if !p.autoPaste || !p.canPaste.Peek() || !target.Editable {
 		releasePasteTarget(target)
-		return
+		if p.notify != nil {
+			p.notify()
+		}
+		return true
 	}
 	// After the drawer closes, native paste restores and revalidates the
 	// captured input before sending to that exact target.
@@ -275,10 +333,14 @@ func (p *clipboardPanel) useSelected(copyOnly bool) {
 		}
 		if err := p.paste(target); err != nil {
 			if !errors.Is(err, errNoEditableTarget) {
-				log.Printf("paste: %v", err)
+				incident("paste")
+			}
+			if p.notify != nil {
+				p.notify()
 			}
 		}
 	})
+	return true
 }
 
 func drawerBounds(area mygo.Rectangle) (x, y, w, h int) {
@@ -308,10 +370,14 @@ func (p *clipboardPanel) setPlacement(placement string) {
 		p.panel.SetBounds(mygo.Rectangle{X: x, Y: y, Width: w, Height: h})
 	}
 }
-func (p *clipboardPanel) show() {
+func (p *clipboardPanel) show() { p.showWithTarget(nativeTarget{}) }
+func (p *clipboardPanel) showWithTarget(target nativeTarget) {
 	p.cancelPendingPaste()
 	releasePasteTarget(p.target)
-	p.target = platformPasteTarget()
+	if target.PID == 0 {
+		target = platformPasteTarget()
+	}
+	p.target = target
 	p.query.Set("")
 	p.status.Set("")
 	p.canPaste.Set(platformCanPaste())
@@ -339,14 +405,14 @@ func (p *clipboardPanel) show() {
 		return
 	}
 	go func() {
-		for i := 1; i <= 18; i++ {
+		for i := 1; i <= 13; i++ {
 			time.Sleep(12 * time.Millisecond)
 			step := i
 			p.panel.Update(func() {
 				if generation != p.animation {
 					return
 				}
-				t := float64(step) / 18
+				t := float64(step) / 13
 				if placement == "right" {
 					p.panel.SetPosition(x+int(float64(w)*math.Pow(1-t, 3)), y)
 				} else {
@@ -359,6 +425,9 @@ func (p *clipboardPanel) show() {
 func (p *clipboardPanel) cancelPendingPaste() { p.pasteGeneration++ }
 
 func (p *clipboardPanel) hide() {
+	p.menu.Set(false)
+	p.preview.Set("")
+	p.editing.Set("")
 	p.animation++
 	releasePasteTarget(p.target)
 	p.target = nativeTarget{}

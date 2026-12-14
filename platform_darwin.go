@@ -3,6 +3,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"runtime"
 	"sync"
 	"time"
 	"unsafe"
@@ -34,6 +35,22 @@ var mac struct {
 	boolValue   func(uintptr) bool
 	attrs       map[string]uintptr
 	trueValue   uintptr
+}
+
+// CF exports these as pointers to CFTypeRef constants. Keep dlsym's
+// pointer result typed instead of round-tripping it through a Go integer.
+func cfReference(handle uintptr, name string) (uintptr, error) {
+	sym, err := purego.Dlsym(purego.RTLD_DEFAULT, "dlsym")
+	if err != nil {
+		return 0, err
+	}
+	var lookup func(uintptr, string) *uintptr
+	purego.RegisterFunc(&lookup, sym)
+	ref := lookup(handle, name)
+	if ref == nil || *ref == 0 {
+		return 0, fmt.Errorf("missing Core Foundation constant %s", name)
+	}
+	return *ref, nil
 }
 
 func loadMac() error {
@@ -71,12 +88,12 @@ func loadMac() error {
 		for _, name := range []string{"AXFocusedUIElement", "AXRole", "AXEnabled", "AXFocused", "AXValue", "AXSelectedText"} {
 			mac.attrs[name] = mac.stringNew(0, name, 0x08000100)
 		}
-		value, err := purego.Dlsym(libs[1], "kCFBooleanTrue")
+		value, err := cfReference(libs[1], "kCFBooleanTrue")
 		if err != nil {
 			mac.err = err
 			return
 		}
-		mac.trueValue = *(*uintptr)(unsafe.Pointer(value))
+		mac.trueValue = value
 
 	})
 	return mac.err
@@ -95,6 +112,9 @@ func platformFrontApp() nativeTarget {
 	if loadMac() != nil {
 		return nativeTarget{}
 	}
+	// An Objective-C autorelease pool must drain on its creating thread.
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
 	pool := objc.ID(objc.GetClass("NSAutoreleasePool")).Send(objc.RegisterName("new"))
 	defer pool.Send(objc.RegisterName("drain"))
 	workspace := objc.ID(objc.GetClass("NSWorkspace")).Send(objc.RegisterName("sharedWorkspace"))
@@ -110,12 +130,12 @@ func macString(v objc.ID) string {
 	if v == 0 {
 		return ""
 	}
-	p := v.Send(objc.RegisterName("UTF8String"))
+	p := objc.Send[*byte](v, objc.RegisterName("UTF8String"))
 	n := v.Send(objc.RegisterName("lengthOfBytesUsingEncoding:"), uintptr(4))
-	if p == 0 || n == 0 {
+	if p == nil || n == 0 {
 		return ""
 	}
-	return string(unsafe.Slice((*byte)(unsafe.Pointer(uintptr(p))), int(n)))
+	return string(unsafe.Slice(p, int(n)))
 }
 func platformPaste(target nativeTarget) error {
 	if !platformCanPaste() {
@@ -128,6 +148,9 @@ func platformPaste(target nativeTarget) error {
 }
 
 func macActivatePasteTarget(target nativeTarget) bool {
+	// An Objective-C autorelease pool must drain on its creating thread.
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
 	pool := objc.ID(objc.GetClass("NSAutoreleasePool")).Send(objc.RegisterName("new"))
 	defer pool.Send(objc.RegisterName("drain"))
 	app := objc.ID(objc.GetClass("NSRunningApplication")).Send(objc.RegisterName("runningApplicationWithProcessIdentifier:"), int32(target.PID))

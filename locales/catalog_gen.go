@@ -4041,3 +4041,1023 @@ func Unassigned() string {
 func (msgs Messages) Unassigned() string {
 	return Catalog.Format(msgs.locale, "unassigned", nil)
 }
+
+// Actions says "Actions"
+// in the language the app shows.
+func Actions() string {
+	return i18n.Say(func(l string) string { return In(l).Actions() })
+}
+
+// Actions says "Actions"
+// in the language of msgs.
+func (msgs Messages) Actions() string {
+	return Catalog.Format(msgs.locale, "actions", nil)
+}
+
+// Center says "Command center"
+// in the language the app shows.
+func Center() string {
+	return i18n.Say(func(l string) string { return In(l).Center() })
+}
+
+// Center says "Command center"
+// in the language of msgs.
+func (msgs Messages) Center() string {
+	return Catalog.Format(msgs.locale, "center", nil)
+}
+
+// ScopeLabel says "Search in"
+// in the language the app shows.
+func ScopeLabel() string {
+	return i18n.Say(func(l string) string { return In(l).ScopeLabel() })
+}
+
+// ScopeLabel says "Search in"
+// in the language of msgs.
+func (msgs Messages) ScopeLabel() string {
+	return Catalog.Format(msgs.locale, "scopeLabel", nil)
+}
+
+// CommandPrompt says "Search apps and actions, or type /"
+// in the language the app shows.
+func CommandPrompt() string {
+	return i18n.Say(func(l string) string { return In(l).CommandPrompt() })
+}
+
+// CommandPrompt says "Search apps and actions, or type /"
+// in the language of msgs.
+func (msgs Messages) CommandPrompt() string {
+	return Catalog.Format(msgs.locale, "commandPrompt", nil)
+}
+
+// ClipPrompt says "Find clipboard content…"
+// in the language the app shows.
+func ClipPrompt() string {
+	return i18n.Say(func(l string) string { return In(l).ClipPrompt() })
+}
+
+// ClipPrompt says "Find clipboard content…"
+// in the language of msgs.
+func (msgs Messages) ClipPrompt() string {
+	return Catalog.Format(msgs.locale, "clipPrompt", nil)
+}
+
+// ChatPrompt says "Search conversations and messages…"
+// in the language the app shows.
+func ChatPrompt() string {
+	return i18n.Say(func(l string) string { return In(l).ChatPrompt() })
+}
+
+// ChatPrompt says "Search conversations and messages…"
+// in the language of msgs.
+func (msgs Messages) ChatPrompt() string {
+	return Catalog.Format(msgs.locale, "chatPrompt", nil)
+}
+
+// NoMatches says "No matches"
+// in the language the app shows.
+func NoMatches() string {
+	return i18n.Say(func(l string) string { return In(l).NoMatches() })
+}
+
+// NoMatches says "No matches"
+// in the language of msgs.
+func (msgs Messages) NoMatches() string {
+	return Catalog.Format(msgs.locale, "noMatches", nil)
+}
+
+// OpenFailed says "Couldn’t open this app. Try again or refresh the list."
+// in the language the app shows.
+func OpenFailed() string {
+	return i18n.Say(func(l string) string { return In(l).OpenFailed() })
+}
+
+// OpenFailed says "Couldn’t open this app. Try again or refresh the list."
+// in the language of msgs.
+func (msgs Messages) OpenFailed() string {
+	return Catalog.Format(msgs.locale, "openFailed", nil)
+}
+
+// ScanFailed says "Couldn’t refresh applications."
+// in the language the app shows.
+func ScanFailed() string {
+	return i18n.Say(func(l string) string { return In(l).ScanFailed() })
+}
+
+// ScanFailed says "Couldn’t refresh applications."
+// in the language of msgs.
+func (msgs Messages) ScanFailed() string {
+	return Catalog.Format(msgs.locale, "scanFailed", nil)
+}
+
+// RefreshApps says "Refresh apps"
+// in the language the app shows.
+func RefreshApps() string {
+	return i18n.Say(func(l string) string { return In(l).RefreshApps() })
+}
+
+// RefreshApps says "Refresh apps"
+// in the language of msgs.
+func (msgs Messages) RefreshApps() string {
+	return Catalog.Format(msgs.locale, "refreshApps", nil)
+}
+
+// PinItem says "Pin"
+// in the language the app shows.
+func PinItem() string {
+	return i18n.Say(func(l string) string { return In(l).PinItem() })
+}
+
+// PinItem says "Pin"
+// in the language of msgs.
+func (msgs Messages) PinItem() string {
+	return Catalog.Format(msgs.locale, "pinItem", nil)
+}
+
+// UnpinItem says "Unpin"
+// in the language the app shows.
+func UnpinItem() string {
+	return i18n.Say(func(l string) string { return In(l).UnpinItem() })
+}
+
+// UnpinItem says "Unpin"
+// in the language of msgs.
+func (msgs Messages) UnpinItem() string {
+	return Catalog.Format(msgs.locale, "unpinItem", nil)
+}
+
+// Pinned says "Pinned"
+// in the language the app shows.
+func Pinned() string {
+	return i18n.Say(func(l string) string { return In(l).Pinned() })
+}
+
+// Pinned says "Pinned"
+// in the language of msgs.
+func (msgs Messages) Pinned() string {
+	return Catalog.Format(msgs.locale, "pinned", nil)
+}
+
+// CopyPath says "Copy app path"
+// in the language the app shows.
+func CopyPath() string {
+	return i18n.Say(func(l string) string { return In(l).CopyPath() })
+}
+
+// CopyPath says "Copy app path"
+// in the language of msgs.
+func (msgs Messages) CopyPath() string {
+	return Catalog.Format(msgs.locale, "copyPath", nil)
+}
+
+// UseDraft says "Add to AI draft"
+// in the language the app shows.
+func UseDraft() string {
+	return i18n.Say(func(l string) string { return In(l).UseDraft() })
+}
+
+// UseDraft says "Add to AI draft"
+// in the language of msgs.
+func (msgs Messages) UseDraft() string {
+	return Catalog.Format(msgs.locale, "useDraft", nil)
+}
+
+// TranslateText says "Translate"
+// in the language the app shows.
+func TranslateText() string {
+	return i18n.Say(func(l string) string { return In(l).TranslateText() })
+}
+
+// TranslateText says "Translate"
+// in the language of msgs.
+func (msgs Messages) TranslateText() string {
+	return Catalog.Format(msgs.locale, "translateText", nil)
+}
+
+// SummarizeText says "Summarize"
+// in the language the app shows.
+func SummarizeText() string {
+	return i18n.Say(func(l string) string { return In(l).SummarizeText() })
+}
+
+// SummarizeText says "Summarize"
+// in the language of msgs.
+func (msgs Messages) SummarizeText() string {
+	return Catalog.Format(msgs.locale, "summarizeText", nil)
+}
+
+// PolishText says "Polish writing"
+// in the language the app shows.
+func PolishText() string {
+	return i18n.Say(func(l string) string { return In(l).PolishText() })
+}
+
+// PolishText says "Polish writing"
+// in the language of msgs.
+func (msgs Messages) PolishText() string {
+	return Catalog.Format(msgs.locale, "polishText", nil)
+}
+
+// ExplainCode says "Explain code"
+// in the language the app shows.
+func ExplainCode() string {
+	return i18n.Say(func(l string) string { return In(l).ExplainCode() })
+}
+
+// ExplainCode says "Explain code"
+// in the language of msgs.
+func (msgs Messages) ExplainCode() string {
+	return Catalog.Format(msgs.locale, "explainCode", nil)
+}
+
+// DraftReady says "Draft ready. Review it before sending."
+// in the language the app shows.
+func DraftReady() string {
+	return i18n.Say(func(l string) string { return In(l).DraftReady() })
+}
+
+// DraftReady says "Draft ready. Review it before sending."
+// in the language of msgs.
+func (msgs Messages) DraftReady() string {
+	return Catalog.Format(msgs.locale, "draftReady", nil)
+}
+
+// TryAgain says "Retry"
+// in the language the app shows.
+func TryAgain() string {
+	return i18n.Say(func(l string) string { return In(l).TryAgain() })
+}
+
+// TryAgain says "Retry"
+// in the language of msgs.
+func (msgs Messages) TryAgain() string {
+	return Catalog.Format(msgs.locale, "tryAgain", nil)
+}
+
+// Regenerate says "Regenerate"
+// in the language the app shows.
+func Regenerate() string {
+	return i18n.Say(func(l string) string { return In(l).Regenerate() })
+}
+
+// Regenerate says "Regenerate"
+// in the language of msgs.
+func (msgs Messages) Regenerate() string {
+	return Catalog.Format(msgs.locale, "regenerate", nil)
+}
+
+// TestConnection says "Test connection"
+// in the language the app shows.
+func TestConnection() string {
+	return i18n.Say(func(l string) string { return In(l).TestConnection() })
+}
+
+// TestConnection says "Test connection"
+// in the language of msgs.
+func (msgs Messages) TestConnection() string {
+	return Catalog.Format(msgs.locale, "testConnection", nil)
+}
+
+// ConnectionOK says "Model service reachable"
+// in the language the app shows.
+func ConnectionOK() string {
+	return i18n.Say(func(l string) string { return In(l).ConnectionOK() })
+}
+
+// ConnectionOK says "Model service reachable"
+// in the language of msgs.
+func (msgs Messages) ConnectionOK() string {
+	return Catalog.Format(msgs.locale, "connectionOK", nil)
+}
+
+// PreviewEntry says "Preview and edit"
+// in the language the app shows.
+func PreviewEntry() string {
+	return i18n.Say(func(l string) string { return In(l).PreviewEntry() })
+}
+
+// PreviewEntry says "Preview and edit"
+// in the language of msgs.
+func (msgs Messages) PreviewEntry() string {
+	return Catalog.Format(msgs.locale, "previewEntry", nil)
+}
+
+// CopyEdited says "Copy edited text"
+// in the language the app shows.
+func CopyEdited() string {
+	return i18n.Say(func(l string) string { return In(l).CopyEdited() })
+}
+
+// CopyEdited says "Copy edited text"
+// in the language of msgs.
+func (msgs Messages) CopyEdited() string {
+	return Catalog.Format(msgs.locale, "copyEdited", nil)
+}
+
+// PastePlain says "Paste as plain text"
+// in the language the app shows.
+func PastePlain() string {
+	return i18n.Say(func(l string) string { return In(l).PastePlain() })
+}
+
+// PastePlain says "Paste as plain text"
+// in the language of msgs.
+func (msgs Messages) PastePlain() string {
+	return Catalog.Format(msgs.locale, "pastePlain", nil)
+}
+
+// FilterKind says "Content type"
+// in the language the app shows.
+func FilterKind() string {
+	return i18n.Say(func(l string) string { return In(l).FilterKind() })
+}
+
+// FilterKind says "Content type"
+// in the language of msgs.
+func (msgs Messages) FilterKind() string {
+	return Catalog.Format(msgs.locale, "filterKind", nil)
+}
+
+// FilterSource says "Source app"
+// in the language the app shows.
+func FilterSource() string {
+	return i18n.Say(func(l string) string { return In(l).FilterSource() })
+}
+
+// FilterSource says "Source app"
+// in the language of msgs.
+func (msgs Messages) FilterSource() string {
+	return Catalog.Format(msgs.locale, "filterSource", nil)
+}
+
+// CompactList says "Compact list"
+// in the language the app shows.
+func CompactList() string {
+	return i18n.Say(func(l string) string { return In(l).CompactList() })
+}
+
+// CompactList says "Compact list"
+// in the language of msgs.
+func (msgs Messages) CompactList() string {
+	return Catalog.Format(msgs.locale, "compactList", nil)
+}
+
+// ShowCards says "Show cards"
+// in the language the app shows.
+func ShowCards() string {
+	return i18n.Say(func(l string) string { return In(l).ShowCards() })
+}
+
+// ShowCards says "Show cards"
+// in the language of msgs.
+func (msgs Messages) ShowCards() string {
+	return Catalog.Format(msgs.locale, "showCards", nil)
+}
+
+// PauseHistory says "Pause capture"
+// in the language the app shows.
+func PauseHistory() string {
+	return i18n.Say(func(l string) string { return In(l).PauseHistory() })
+}
+
+// PauseHistory says "Pause capture"
+// in the language of msgs.
+func (msgs Messages) PauseHistory() string {
+	return Catalog.Format(msgs.locale, "pauseHistory", nil)
+}
+
+// ResumeHistory says "Resume capture"
+// in the language the app shows.
+func ResumeHistory() string {
+	return i18n.Say(func(l string) string { return In(l).ResumeHistory() })
+}
+
+// ResumeHistory says "Resume capture"
+// in the language of msgs.
+func (msgs Messages) ResumeHistory() string {
+	return Catalog.Format(msgs.locale, "resumeHistory", nil)
+}
+
+// CapturePaused says "Capture paused"
+// in the language the app shows.
+func CapturePaused() string {
+	return i18n.Say(func(l string) string { return In(l).CapturePaused() })
+}
+
+// CapturePaused says "Capture paused"
+// in the language of msgs.
+func (msgs Messages) CapturePaused() string {
+	return Catalog.Format(msgs.locale, "capturePaused", nil)
+}
+
+// UndoDelete says "Undo delete"
+// in the language the app shows.
+func UndoDelete() string {
+	return i18n.Say(func(l string) string { return In(l).UndoDelete() })
+}
+
+// UndoDelete says "Undo delete"
+// in the language of msgs.
+func (msgs Messages) UndoDelete() string {
+	return Catalog.Format(msgs.locale, "undoDelete", nil)
+}
+
+// ExcludeApps says "Excluded apps"
+// in the language the app shows.
+func ExcludeApps() string {
+	return i18n.Say(func(l string) string { return In(l).ExcludeApps() })
+}
+
+// ExcludeApps says "Excluded apps"
+// in the language of msgs.
+func (msgs Messages) ExcludeApps() string {
+	return Catalog.Format(msgs.locale, "excludeApps", nil)
+}
+
+// ExcludeHint says "App names or paths separated by commas"
+// in the language the app shows.
+func ExcludeHint() string {
+	return i18n.Say(func(l string) string { return In(l).ExcludeHint() })
+}
+
+// ExcludeHint says "App names or paths separated by commas"
+// in the language of msgs.
+func (msgs Messages) ExcludeHint() string {
+	return Catalog.Format(msgs.locale, "excludeHint", nil)
+}
+
+// ExpiryDays says "Keep recent items (days)"
+// in the language the app shows.
+func ExpiryDays() string {
+	return i18n.Say(func(l string) string { return In(l).ExpiryDays() })
+}
+
+// ExpiryDays says "Keep recent items (days)"
+// in the language of msgs.
+func (msgs Messages) ExpiryDays() string {
+	return Catalog.Format(msgs.locale, "expiryDays", nil)
+}
+
+// ExpiryHint says "0 keeps items indefinitely. Favorites never expire."
+// in the language the app shows.
+func ExpiryHint() string {
+	return i18n.Say(func(l string) string { return In(l).ExpiryHint() })
+}
+
+// ExpiryHint says "0 keeps items indefinitely. Favorites never expire."
+// in the language of msgs.
+func (msgs Messages) ExpiryHint() string {
+	return Catalog.Format(msgs.locale, "expiryHint", nil)
+}
+
+// InvalidDays says "Enter 0 to 3650 days."
+// in the language the app shows.
+func InvalidDays() string {
+	return i18n.Say(func(l string) string { return In(l).InvalidDays() })
+}
+
+// InvalidDays says "Enter 0 to 3650 days."
+// in the language of msgs.
+func (msgs Messages) InvalidDays() string {
+	return Catalog.Format(msgs.locale, "invalidDays", nil)
+}
+
+// StoreBlocked says "File unreadable. Original protected. Open Settings to recover."
+// in the language the app shows.
+func StoreBlocked() string {
+	return i18n.Say(func(l string) string { return In(l).StoreBlocked() })
+}
+
+// StoreBlocked says "File unreadable. Original protected. Open Settings to recover."
+// in the language of msgs.
+func (msgs Messages) StoreBlocked() string {
+	return Catalog.Format(msgs.locale, "storeBlocked", nil)
+}
+
+// SaveBlocked says "Changes could not be saved. Check available space and permissions."
+// in the language the app shows.
+func SaveBlocked() string {
+	return i18n.Say(func(l string) string { return In(l).SaveBlocked() })
+}
+
+// SaveBlocked says "Changes could not be saved. Check available space and permissions."
+// in the language of msgs.
+func (msgs Messages) SaveBlocked() string {
+	return Catalog.Format(msgs.locale, "saveBlocked", nil)
+}
+
+// RecoverFile says "Restore backup"
+// in the language the app shows.
+func RecoverFile() string {
+	return i18n.Say(func(l string) string { return In(l).RecoverFile() })
+}
+
+// RecoverFile says "Restore backup"
+// in the language of msgs.
+func (msgs Messages) RecoverFile() string {
+	return Catalog.Format(msgs.locale, "recoverFile", nil)
+}
+
+// RecoverConfirm says "Confirm restore"
+// in the language the app shows.
+func RecoverConfirm() string {
+	return i18n.Say(func(l string) string { return In(l).RecoverConfirm() })
+}
+
+// RecoverConfirm says "Confirm restore"
+// in the language of msgs.
+func (msgs Messages) RecoverConfirm() string {
+	return Catalog.Format(msgs.locale, "recoverConfirm", nil)
+}
+
+// Recovered says "Backup restored. Restart GearFlow to reload."
+// in the language the app shows.
+func Recovered() string {
+	return i18n.Say(func(l string) string { return In(l).Recovered() })
+}
+
+// Recovered says "Backup restored. Restart GearFlow to reload."
+// in the language of msgs.
+func (msgs Messages) Recovered() string {
+	return Catalog.Format(msgs.locale, "recovered", nil)
+}
+
+// NoBackup says "No valid backup found. The original is unchanged."
+// in the language the app shows.
+func NoBackup() string {
+	return i18n.Say(func(l string) string { return In(l).NoBackup() })
+}
+
+// NoBackup says "No valid backup found. The original is unchanged."
+// in the language of msgs.
+func (msgs Messages) NoBackup() string {
+	return Catalog.Format(msgs.locale, "noBackup", nil)
+}
+
+// DataHealth says "Local data and diagnostics"
+// in the language the app shows.
+func DataHealth() string {
+	return i18n.Say(func(l string) string { return In(l).DataHealth() })
+}
+
+// DataHealth says "Local data and diagnostics"
+// in the language of msgs.
+func (msgs Messages) DataHealth() string {
+	return Catalog.Format(msgs.locale, "dataHealth", nil)
+}
+
+// Diagnostics says "Copy diagnostics"
+// in the language the app shows.
+func Diagnostics() string {
+	return i18n.Say(func(l string) string { return In(l).Diagnostics() })
+}
+
+// Diagnostics says "Copy diagnostics"
+// in the language of msgs.
+func (msgs Messages) Diagnostics() string {
+	return Catalog.Format(msgs.locale, "diagnostics", nil)
+}
+
+// DiagnosticsCopied says "Diagnostics copied without personal content."
+// in the language the app shows.
+func DiagnosticsCopied() string {
+	return i18n.Say(func(l string) string { return In(l).DiagnosticsCopied() })
+}
+
+// DiagnosticsCopied says "Diagnostics copied without personal content."
+// in the language of msgs.
+func (msgs Messages) DiagnosticsCopied() string {
+	return Catalog.Format(msgs.locale, "diagnosticsCopied", nil)
+}
+
+// ShortcutRestore says "Could not restore all shortcuts. Try again in Settings."
+// in the language the app shows.
+func ShortcutRestore() string {
+	return i18n.Say(func(l string) string { return In(l).ShortcutRestore() })
+}
+
+// ShortcutRestore says "Could not restore all shortcuts. Try again in Settings."
+// in the language of msgs.
+func (msgs Messages) ShortcutRestore() string {
+	return Catalog.Format(msgs.locale, "shortcutRestore", nil)
+}
+
+// HistoryHint says "Search private history only within its scope."
+// in the language the app shows.
+func HistoryHint() string {
+	return i18n.Say(func(l string) string { return In(l).HistoryHint() })
+}
+
+// HistoryHint says "Search private history only within its scope."
+// in the language of msgs.
+func (msgs Messages) HistoryHint() string {
+	return Catalog.Format(msgs.locale, "historyHint", nil)
+}
+
+// ScopeApps says "Apps & actions"
+// in the language the app shows.
+func ScopeApps() string {
+	return i18n.Say(func(l string) string { return In(l).ScopeApps() })
+}
+
+// ScopeApps says "Apps & actions"
+// in the language of msgs.
+func (msgs Messages) ScopeApps() string {
+	return Catalog.Format(msgs.locale, "scopeApps", nil)
+}
+
+// ManualPaste says "Copied. Paste manually in the target app."
+// in the language the app shows.
+func ManualPaste() string {
+	return i18n.Say(func(l string) string { return In(l).ManualPaste() })
+}
+
+// ManualPaste says "Copied. Paste manually in the target app."
+// in the language of msgs.
+func (msgs Messages) ManualPaste() string {
+	return Catalog.Format(msgs.locale, "manualPaste", nil)
+}
+
+// DraftError says "Draft could not be saved."
+// in the language the app shows.
+func DraftError() string {
+	return i18n.Say(func(l string) string { return In(l).DraftError() })
+}
+
+// DraftError says "Draft could not be saved."
+// in the language of msgs.
+func (msgs Messages) DraftError() string {
+	return Catalog.Format(msgs.locale, "draftError", nil)
+}
+
+// RecentlyUsed says "Recent"
+// in the language the app shows.
+func RecentlyUsed() string {
+	return i18n.Say(func(l string) string { return In(l).RecentlyUsed() })
+}
+
+// RecentlyUsed says "Recent"
+// in the language of msgs.
+func (msgs Messages) RecentlyUsed() string {
+	return Catalog.Format(msgs.locale, "recentlyUsed", nil)
+}
+
+// OpenDrawer says "Open clipboard drawer"
+// in the language the app shows.
+func OpenDrawer() string {
+	return i18n.Say(func(l string) string { return In(l).OpenDrawer() })
+}
+
+// OpenDrawer says "Open clipboard drawer"
+// in the language of msgs.
+func (msgs Messages) OpenDrawer() string {
+	return Catalog.Format(msgs.locale, "openDrawer", nil)
+}
+
+// ChatHistory says "Conversations"
+// in the language the app shows.
+func ChatHistory() string {
+	return i18n.Say(func(l string) string { return In(l).ChatHistory() })
+}
+
+// ChatHistory says "Conversations"
+// in the language of msgs.
+func (msgs Messages) ChatHistory() string {
+	return Catalog.Format(msgs.locale, "chatHistory", nil)
+}
+
+// ClipHistory says "Clipboard history"
+// in the language the app shows.
+func ClipHistory() string {
+	return i18n.Say(func(l string) string { return In(l).ClipHistory() })
+}
+
+// ClipHistory says "Clipboard history"
+// in the language of msgs.
+func (msgs Messages) ClipHistory() string {
+	return Catalog.Format(msgs.locale, "clipHistory", nil)
+}
+
+// AppStats says "App usage"
+// in the language the app shows.
+func AppStats() string {
+	return i18n.Say(func(l string) string { return In(l).AppStats() })
+}
+
+// AppStats says "App usage"
+// in the language of msgs.
+func (msgs Messages) AppStats() string {
+	return Catalog.Format(msgs.locale, "appStats", nil)
+}
+
+// DraftsFile says "AI drafts"
+// in the language the app shows.
+func DraftsFile() string {
+	return i18n.Say(func(l string) string { return In(l).DraftsFile() })
+}
+
+// DraftsFile says "AI drafts"
+// in the language of msgs.
+func (msgs Messages) DraftsFile() string {
+	return Catalog.Format(msgs.locale, "draftsFile", nil)
+}
+
+// RestartHint says "Restart to load recovered data."
+// in the language the app shows.
+func RestartHint() string {
+	return i18n.Say(func(l string) string { return In(l).RestartHint() })
+}
+
+// RestartHint says "Restart to load recovered data."
+// in the language of msgs.
+func (msgs Messages) RestartHint() string {
+	return Catalog.Format(msgs.locale, "restartHint", nil)
+}
+
+// ChatSearch says "Find a title or message"
+// in the language the app shows.
+func ChatSearch() string {
+	return i18n.Say(func(l string) string { return In(l).ChatSearch() })
+}
+
+// ChatSearch says "Find a title or message"
+// in the language of msgs.
+func (msgs Messages) ChatSearch() string {
+	return Catalog.Format(msgs.locale, "chatSearch", nil)
+}
+
+// ClosePreview says "Back to history"
+// in the language the app shows.
+func ClosePreview() string {
+	return i18n.Say(func(l string) string { return In(l).ClosePreview() })
+}
+
+// ClosePreview says "Back to history"
+// in the language of msgs.
+func (msgs Messages) ClosePreview() string {
+	return Catalog.Format(msgs.locale, "closePreview", nil)
+}
+
+// ResetFilter says "Clear filters"
+// in the language the app shows.
+func ResetFilter() string {
+	return i18n.Say(func(l string) string { return In(l).ResetFilter() })
+}
+
+// ResetFilter says "Clear filters"
+// in the language of msgs.
+func (msgs Messages) ResetFilter() string {
+	return Catalog.Format(msgs.locale, "resetFilter", nil)
+}
+
+// TestModelHint says "Send a short test message to the selected model"
+// in the language the app shows.
+func TestModelHint() string {
+	return i18n.Say(func(l string) string { return In(l).TestModelHint() })
+}
+
+// TestModelHint says "Send a short test message to the selected model"
+// in the language of msgs.
+func (msgs Messages) TestModelHint() string {
+	return Catalog.Format(msgs.locale, "testModelHint", nil)
+}
+
+// RebuildFile says "Back up original and start fresh"
+// in the language the app shows.
+func RebuildFile() string {
+	return i18n.Say(func(l string) string { return In(l).RebuildFile() })
+}
+
+// RebuildFile says "Back up original and start fresh"
+// in the language of msgs.
+func (msgs Messages) RebuildFile() string {
+	return Catalog.Format(msgs.locale, "rebuildFile", nil)
+}
+
+// ConfirmRebuild says "Confirm new file"
+// in the language the app shows.
+func ConfirmRebuild() string {
+	return i18n.Say(func(l string) string { return In(l).ConfirmRebuild() })
+}
+
+// ConfirmRebuild says "Confirm new file"
+// in the language of msgs.
+func (msgs Messages) ConfirmRebuild() string {
+	return Catalog.Format(msgs.locale, "confirmRebuild", nil)
+}
+
+// EntryMissingNow says "Item no longer available."
+// in the language the app shows.
+func EntryMissingNow() string {
+	return i18n.Say(func(l string) string { return In(l).EntryMissingNow() })
+}
+
+// EntryMissingNow says "Item no longer available."
+// in the language of msgs.
+func (msgs Messages) EntryMissingNow() string {
+	return Catalog.Format(msgs.locale, "entryMissingNow", nil)
+}
+
+// DraftsOnly says "Keeps drafts on this device. Nothing is sent automatically."
+// in the language the app shows.
+func DraftsOnly() string {
+	return i18n.Say(func(l string) string { return In(l).DraftsOnly() })
+}
+
+// DraftsOnly says "Keeps drafts on this device. Nothing is sent automatically."
+// in the language of msgs.
+func (msgs Messages) DraftsOnly() string {
+	return Catalog.Format(msgs.locale, "draftsOnly", nil)
+}
+
+// ChatRejected says "The service rejected the request (HTTP %d). Check the model and API settings."
+// in the language the app shows.
+func ChatRejected() string {
+	return i18n.Say(func(l string) string { return In(l).ChatRejected() })
+}
+
+// ChatRejected says "The service rejected the request (HTTP %d). Check the model and API settings."
+// in the language of msgs.
+func (msgs Messages) ChatRejected() string {
+	return Catalog.Format(msgs.locale, "chatRejected", nil)
+}
+
+// ChatOnlyMode says "Chat only · This model rejected local tools"
+// in the language the app shows.
+func ChatOnlyMode() string {
+	return i18n.Say(func(l string) string { return In(l).ChatOnlyMode() })
+}
+
+// ChatOnlyMode says "Chat only · This model rejected local tools"
+// in the language of msgs.
+func (msgs Messages) ChatOnlyMode() string {
+	return Catalog.Format(msgs.locale, "chatOnlyMode", nil)
+}
+
+// NoStreamMode says "This model returns complete replies"
+// in the language the app shows.
+func NoStreamMode() string {
+	return i18n.Say(func(l string) string { return In(l).NoStreamMode() })
+}
+
+// NoStreamMode says "This model returns complete replies"
+// in the language of msgs.
+func (msgs Messages) NoStreamMode() string {
+	return Catalog.Format(msgs.locale, "noStreamMode", nil)
+}
+
+// ReplyFailed says "Couldn’t get a reply"
+// in the language the app shows.
+func ReplyFailed() string {
+	return i18n.Say(func(l string) string { return In(l).ReplyFailed() })
+}
+
+// ReplyFailed says "Couldn’t get a reply"
+// in the language of msgs.
+func (msgs Messages) ReplyFailed() string {
+	return Catalog.Format(msgs.locale, "replyFailed", nil)
+}
+
+// WaitingReply says "Waiting for a reply…"
+// in the language the app shows.
+func WaitingReply() string {
+	return i18n.Say(func(l string) string { return In(l).WaitingReply() })
+}
+
+// WaitingReply says "Waiting for a reply…"
+// in the language of msgs.
+func (msgs Messages) WaitingReply() string {
+	return Catalog.Format(msgs.locale, "waitingReply", nil)
+}
+
+// JumpLatest says "Latest reply"
+// in the language the app shows.
+func JumpLatest() string {
+	return i18n.Say(func(l string) string { return In(l).JumpLatest() })
+}
+
+// JumpLatest says "Latest reply"
+// in the language of msgs.
+func (msgs Messages) JumpLatest() string {
+	return Catalog.Format(msgs.locale, "jumpLatest", nil)
+}
+
+// NewLineHint says "Enter for a new line"
+// in the language the app shows.
+func NewLineHint() string {
+	return i18n.Say(func(l string) string { return In(l).NewLineHint() })
+}
+
+// NewLineHint says "Enter for a new line"
+// in the language of msgs.
+func (msgs Messages) NewLineHint() string {
+	return Catalog.Format(msgs.locale, "newLineHint", nil)
+}
+
+// NoMatchingChats says "No matching conversations"
+// in the language the app shows.
+func NoMatchingChats() string {
+	return i18n.Say(func(l string) string { return In(l).NoMatchingChats() })
+}
+
+// NoMatchingChats says "No matching conversations"
+// in the language of msgs.
+func (msgs Messages) NoMatchingChats() string {
+	return Catalog.Format(msgs.locale, "noMatchingChats", nil)
+}
+
+// ChatReady says "Ready to chat"
+// in the language the app shows.
+func ChatReady() string {
+	return i18n.Say(func(l string) string { return In(l).ChatReady() })
+}
+
+// ChatReady says "Ready to chat"
+// in the language of msgs.
+func (msgs Messages) ChatReady() string {
+	return Catalog.Format(msgs.locale, "chatReady", nil)
+}
+
+// ChatReadyHint says "Ask a question or choose a prompt to edit."
+// in the language the app shows.
+func ChatReadyHint() string {
+	return i18n.Say(func(l string) string { return In(l).ChatReadyHint() })
+}
+
+// ChatReadyHint says "Ask a question or choose a prompt to edit."
+// in the language of msgs.
+func (msgs Messages) ChatReadyHint() string {
+	return Catalog.Format(msgs.locale, "chatReadyHint", nil)
+}
+
+// IdeaSummary says "Summarize"
+// in the language the app shows.
+func IdeaSummary() string {
+	return i18n.Say(func(l string) string { return In(l).IdeaSummary() })
+}
+
+// IdeaSummary says "Summarize"
+// in the language of msgs.
+func (msgs Messages) IdeaSummary() string {
+	return Catalog.Format(msgs.locale, "ideaSummary", nil)
+}
+
+// IdeaTranslate says "Translate"
+// in the language the app shows.
+func IdeaTranslate() string {
+	return i18n.Say(func(l string) string { return In(l).IdeaTranslate() })
+}
+
+// IdeaTranslate says "Translate"
+// in the language of msgs.
+func (msgs Messages) IdeaTranslate() string {
+	return Catalog.Format(msgs.locale, "ideaTranslate", nil)
+}
+
+// IdeaRewrite says "Polish"
+// in the language the app shows.
+func IdeaRewrite() string {
+	return i18n.Say(func(l string) string { return In(l).IdeaRewrite() })
+}
+
+// IdeaRewrite says "Polish"
+// in the language of msgs.
+func (msgs Messages) IdeaRewrite() string {
+	return Catalog.Format(msgs.locale, "ideaRewrite", nil)
+}
+
+// PromptSummary says "Summarize the key points of the following text.\n\n"
+// in the language the app shows.
+func PromptSummary() string {
+	return i18n.Say(func(l string) string { return In(l).PromptSummary() })
+}
+
+// PromptSummary says "Summarize the key points of the following text.\n\n"
+// in the language of msgs.
+func (msgs Messages) PromptSummary() string {
+	return Catalog.Format(msgs.locale, "promptSummary", nil)
+}
+
+// PromptTranslate says "Translate the following text into English.\n\n"
+// in the language the app shows.
+func PromptTranslate() string {
+	return i18n.Say(func(l string) string { return In(l).PromptTranslate() })
+}
+
+// PromptTranslate says "Translate the following text into English.\n\n"
+// in the language of msgs.
+func (msgs Messages) PromptTranslate() string {
+	return Catalog.Format(msgs.locale, "promptTranslate", nil)
+}
+
+// PromptRewrite says "Make this writing clearer while preserving the meaning.\n\n"
+// in the language the app shows.
+func PromptRewrite() string {
+	return i18n.Say(func(l string) string { return In(l).PromptRewrite() })
+}
+
+// PromptRewrite says "Make this writing clearer while preserving the meaning.\n\n"
+// in the language of msgs.
+func (msgs Messages) PromptRewrite() string {
+	return Catalog.Format(msgs.locale, "promptRewrite", nil)
+}

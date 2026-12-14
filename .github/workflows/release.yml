@@ -1,0 +1,86 @@
+name: Build desktop artifacts
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-latest
+            platform: darwin/universal
+            artifact: macos-universal
+            files: build/release/darwin-universal/*.dmg
+          - runner: windows-latest
+            platform: windows/amd64
+            artifact: windows-amd64
+            files: build/release/windows-amd64/GearFlow.exe
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Select build version
+        id: version
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            version="0.0.0-main.${GITHUB_RUN_NUMBER}"
+          fi
+          echo "value=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Build desktop app
+        shell: bash
+        run: |
+          args=(build -o build/release -platform '${{ matrix.platform }}' -version '${{ steps.version.outputs.value }}')
+          if [[ '${{ matrix.platform }}' == darwin/universal ]]; then
+            args+=(-sign - -skip-notarize)
+          else
+            args+=(-skip-installer)
+          fi
+          go run github.com/egoist/mygo/cmd/mygo@v1.0.0-beta.10 "${args[@]}"
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: gearflow-${{ matrix.artifact }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    name: Publish tagged release
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          pattern: gearflow-*
+          merge-multiple: true
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: gh release create "$TAG" release-assets/* --title "GearFlow $TAG" --generate-notes

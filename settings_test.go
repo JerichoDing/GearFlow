@@ -146,11 +146,8 @@ func TestSettingsAndAIViews(t *testing.T) {
 			t.Fatalf("missing section %s", tab)
 		}
 	}
-	store, e := OpenChatStore("")
-	if e != nil {
-		t.Fatal(e)
-	}
-	ai := &aiPanel{app: a, store: store, sessions: ui.NewSignalFunc([]ChatSession(nil), func(a, b []ChatSession) bool { return false }), messages: ui.NewSignalFunc([]ChatMessage(nil), func(a, b []ChatMessage) bool { return false }), draft: ui.NewSignal(""), filter: ui.NewSignal(""), title: ui.NewSignal("新会话"), status: newLiveText(), busy: ui.NewSignal(false), deleteArmed: ui.NewSignal(false), pending: newLiveText()}
+	t.Setenv("GEARSYS_CONFIG_DIR", t.TempDir())
+	ai := newAIPanel(a)
 	at := ui.NewTester(ai.view, 940, 660)
 	defer at.Close()
 	if !at.HasText("有什么可以帮你？") {

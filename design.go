@@ -9,8 +9,8 @@ import (
 // The desktop still controls light/dark appearance and high-contrast preferences.
 var (
 	designMuted      = s.LightDark(s.Hex("#fafafa"), s.Hex("#141416"))
-	designAccentSoft = s.LightDark(s.Hex("#eeeeef"), s.Hex("#333335"))
-	designAccentInk  = s.LightDark(s.Hex("#323235"), s.Hex("#f4f4f5"))
+	designAccentSoft = s.LightDark(s.Hex("#e8f0ff"), s.Hex("#203554"))
+	designAccentInk  = s.LightDark(s.Hex("#164da4"), s.Hex("#f4f4f5"))
 	designLight      = makeDesignTheme(false)
 	designDark       = makeDesignTheme(true)
 )
@@ -26,7 +26,7 @@ func makeDesignTheme(dark bool) *ui.Theme {
 		t.SurfaceHover, t.SurfacePressed = s.Hex("#27272a"), s.Hex("#3f3f46")
 		t.Border, t.BorderStrong = s.Hex("#333339"), s.Hex("#71717a")
 		t.Text, t.TextMuted = s.Hex("#fafafa"), s.Hex("#a1a1aa")
-		t.Accent, t.AccentHover, t.AccentPressed = s.Hex("#f4f4f5"), s.Hex("#dedee0"), s.Hex("#c7c7ca")
+		t.Accent, t.AccentHover, t.AccentPressed = s.Hex("#9bc2ff"), s.Hex("#bcdaff"), s.Hex("#88b0ef")
 		t.AccentText = s.Hex("#18181b")
 		t.Selection = s.Hex("#3e3e42")
 	} else {
@@ -34,7 +34,7 @@ func makeDesignTheme(dark bool) *ui.Theme {
 		t.SurfaceHover, t.SurfacePressed = s.Hex("#f4f4f5"), s.Hex("#e4e4e7")
 		t.Border, t.BorderStrong = s.Hex("#e4e4e7"), s.Hex("#a1a1aa")
 		t.Text, t.TextMuted = s.Hex("#18181b"), s.Hex("#71717a")
-		t.Accent, t.AccentHover, t.AccentPressed = s.Hex("#202123"), s.Hex("#323235"), s.Hex("#48484c")
+		t.Accent, t.AccentHover, t.AccentPressed = s.Hex("#2055b2"), s.Hex("#164da4"), s.Hex("#103970")
 		t.AccentText = s.Hex("#ffffff")
 		t.Selection = s.Hex("#e7e7e9")
 	}
@@ -60,6 +60,7 @@ func designCard() s.Attr {
 // All action icons use the same 24-unit, 1.8-stroke visual language.
 var designIcons = func() map[string]*ui.SVG {
 	paths := map[string]string{
+		"refresh":       `<path d="M20 10a8 8 0 1 0-1 6M20 4v6h-6"/>`,
 		"search":        `<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4.5 4.5"/>`,
 		"clipboard":     `<rect x="8" y="3" width="8" height="4" rx="1.5"/><path d="M8 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M8 12h8M8 16h5"/>`,
 		"settings":      `<path d="m9 3-.6 2.3-2 .9-2.1-.6L2 9.5l1.6 1.7v1.6L2 14.5l2.3 3.9 2.1-.6 2 .9L9 21h6l.6-2.3 2-.9 2.1.6 2.3-3.9-1.6-1.7v-1.6L22 9.5l-2.3-3.9-2.1.6-2-.9L15 3z"/><circle cx="12" cy="12" r="3"/>`,
@@ -125,3 +126,5 @@ func actionButton(name, label string, primary bool, fn func()) ui.Element {
 		ui.Text(label).Style(s.SingleLine(true))
 	})
 }
+
+func mutedText() s.Attr { return s.Of(s.FontSize(12), s.TextColor(s.Palette.TextMuted)) }

@@ -74,11 +74,18 @@ type winVariant struct {
 	value, extra                        uintptr
 }
 
-func winCOMCall(object uintptr, slot int, args ...uintptr) uintptr {
-	vtable := *(*uintptr)(unsafe.Pointer(object))
-	fn := *(*uintptr)(unsafe.Pointer(vtable + uintptr(slot)*unsafe.Sizeof(uintptr(0))))
+type winCOMObject struct {
+	vtable *uintptr
+}
+
+// The arguments include native output buffers. Keep them valid through the
+// indirect call even when the goroutine stack grows while building values.
+//
+//go:uintptrescapes
+func winCOMCall(object *winCOMObject, slot int, args ...uintptr) uintptr {
+	fn := *(*uintptr)(unsafe.Add(unsafe.Pointer(object.vtable), uintptr(slot)*unsafe.Sizeof(uintptr(0))))
 	values := make([]uintptr, 1, len(args)+1)
-	values[0] = object
+	values[0] = uintptr(unsafe.Pointer(object))
 	values = append(values, args...)
 	result, _, _ := syscall.SyscallN(fn, values...)
 	return result
@@ -96,14 +103,14 @@ func winUIAEditFocused(target nativeTarget) bool {
 	}
 	clsid := winGUID{0xff48dba4, 0x60ef, 0x4201, [8]byte{0xaa, 0x87, 0x54, 0x10, 0x3e, 0xef, 0x59, 0x4e}}
 	iid := winGUID{0x30cbe57d, 0xd9d0, 0x452a, [8]byte{0xab, 0x13, 0x7a, 0xc5, 0xac, 0x48, 0x25, 0xee}}
-	var automation uintptr
+	var automation *winCOMObject
 	hr, _, _ = ole.NewProc("CoCreateInstance").Call(uintptr(unsafe.Pointer(&clsid)), 0, 1, uintptr(unsafe.Pointer(&iid)), uintptr(unsafe.Pointer(&automation)))
-	if int32(hr) < 0 || automation == 0 {
+	if int32(hr) < 0 || automation == nil {
 		return false
 	}
 	defer winCOMCall(automation, 2)
-	var element uintptr
-	if int32(winCOMCall(automation, 8, uintptr(unsafe.Pointer(&element)))) < 0 || element == 0 {
+	var element *winCOMObject
+	if int32(winCOMCall(automation, 8, uintptr(unsafe.Pointer(&element)))) < 0 || element == nil {
 		return false
 	}
 	defer winCOMCall(element, 2)

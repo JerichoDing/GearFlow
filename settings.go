@@ -27,6 +27,8 @@ type appSettings struct {
 	AIShortcut         string                  `json:"aiShortcut,omitempty"`
 	SettingsShortcut   string                  `json:"settingsShortcut,omitempty"`
 	QuitShortcut       string                  `json:"quitShortcut,omitempty"`
+	ExcludedApps       string                  `json:"excludedApps,omitempty"`
+	ExpiryDays         int                     `json:"expiryDays,omitempty"`
 	ClipboardEnabled   bool                    `json:"clipboardEnabled"`
 	ClipboardLimit     int                     `json:"clipboardLimit"`
 	ClipboardPlacement string                  `json:"clipboardPlacement"`
@@ -48,12 +50,15 @@ func defaultSettings() appSettings {
 func configPath(name string) string { return filepath.Join(filepath.Dir(historyPath()), name) }
 func readSettings(path string) (appSettings, error) {
 	v := defaultSettings()
-	b, e := os.ReadFile(path)
+	b, e := readBounded(path, 4<<20)
 	if errors.Is(e, os.ErrNotExist) {
 		return v, nil
 	}
 	if e != nil {
 		return v, e
+	}
+	if strings.TrimSpace(string(b)) == "null" {
+		return v, messageError(locales.StoreBlocked)
 	}
 	e = json.Unmarshal(b, &v)
 	if e != nil {
@@ -79,6 +84,9 @@ func validateSettings(v appSettings) error {
 		if _, e := aiEndpoint(v.AIBaseURL); e != nil {
 			return e
 		}
+	}
+	if v.ExpiryDays < 0 || v.ExpiryDays > 3650 {
+		return messageError(locales.InvalidDays)
 	}
 	if v.ClipboardLimit < 10 || v.ClipboardLimit > 80 {
 		return messageError(locales.LimitRange)
@@ -117,47 +125,31 @@ func writeSettings(path string, v appSettings) error {
 	if e != nil {
 		return e
 	}
-	if e = os.MkdirAll(filepath.Dir(path), 0700); e != nil {
-		return e
-	}
-	f, e := os.CreateTemp(filepath.Dir(path), "settings-*.tmp")
-	if e != nil {
-		return e
-	}
-	name := f.Name()
-	defer os.Remove(name)
-	if _, e = f.Write(b); e != nil {
-		f.Close()
-		return e
-	}
-	if e = f.Close(); e != nil {
-		return e
-	}
-	return os.Rename(name, path)
+	return persist(path, b)
 }
 
 type settingsPanel struct {
-	language                  *ui.Signal[string]
-	window                    *mygo.Window
-	app                       *application
-	tab                       *ui.Signal[string]
-	capture, paste, tools     *ui.Signal[bool]
-	searchMode                *ui.Signal[string]
-	saved                     *ui.Signal[appSettings]
-	apply                     func(appSettings) error
-	settingsKey, quitKey      *ui.Signal[ui.KeyShortcut]
-	searchKey, clipKey, aiKey *ui.Signal[ui.KeyShortcut]
-	limit, url, model, key    *ui.Signal[string]
-	provider                  *ui.Signal[string]
-	pendingKeys               map[string]string
-	connections               map[string]aiConnection
-	models                    *ui.Signal[[]string]
-	modelStatus               *liveText
-	loadingModels             *ui.Signal[bool]
-	cancelModels              context.CancelFunc
-	status                    *liveText
-	placement                 *ui.Signal[string]
-	clearArmed                *ui.Signal[bool]
+	language                                *ui.Signal[string]
+	window                                  *mygo.Window
+	app                                     *application
+	tab                                     *ui.Signal[string]
+	capture, paste, tools                   *ui.Signal[bool]
+	searchMode                              *ui.Signal[string]
+	saved                                   *ui.Signal[appSettings]
+	apply                                   func(appSettings) error
+	settingsKey, quitKey                    *ui.Signal[ui.KeyShortcut]
+	searchKey, clipKey, aiKey               *ui.Signal[ui.KeyShortcut]
+	exclude, expiry, limit, url, model, key *ui.Signal[string]
+	provider                                *ui.Signal[string]
+	pendingKeys                             map[string]string
+	connections                             map[string]aiConnection
+	models                                  *ui.Signal[[]string]
+	modelStatus                             *liveText
+	loadingModels                           *ui.Signal[bool]
+	cancelModels                            context.CancelFunc
+	status                                  *liveText
+	placement                               *ui.Signal[string]
+	clearArmed                              *ui.Signal[bool]
 }
 
 func newSettingsPanel(a *application) *settingsPanel {
@@ -167,7 +159,7 @@ func newSettingsPanel(a *application) *settingsPanel {
 		searchKey: ui.NewSignal(ui.KeyShortcut{}), clipKey: ui.NewSignal(ui.KeyShortcut{}), aiKey: ui.NewSignal(ui.KeyShortcut{}),
 		settingsKey: ui.NewSignal(ui.KeyShortcut{}), quitKey: ui.NewSignal(ui.KeyShortcut{}),
 		capture: ui.NewSignal(true), paste: ui.NewSignal(true), tools: ui.NewSignal(false),
-		limit: ui.NewSignal("80"), url: ui.NewSignal(""), model: ui.NewSignal(""), key: ui.NewSignal(""),
+		exclude: ui.NewSignal(""), expiry: ui.NewSignal("0"), limit: ui.NewSignal("80"), url: ui.NewSignal(""), model: ui.NewSignal(""), key: ui.NewSignal(""),
 		provider: ui.NewSignal(""), models: ui.NewSignalFunc([]string(nil), slices.Equal[[]string]),
 		modelStatus: newLiveText(), loadingModels: ui.NewSignal(false),
 		status: newLiveText(), clearArmed: ui.NewSignal(false),
@@ -198,6 +190,8 @@ func (p *settingsPanel) reload() {
 	p.capture.Set(v.ClipboardEnabled)
 	p.paste.Set(v.AutoPaste)
 	p.tools.Set(v.LocalTools)
+	p.exclude.Set(v.ExcludedApps)
+	p.expiry.Set(strconv.Itoa(v.ExpiryDays))
 	p.limit.Set(strconv.Itoa(v.ClipboardLimit))
 	p.placement.Set(v.ClipboardPlacement)
 	p.resetModelLookup()
@@ -262,6 +256,11 @@ func (p *settingsPanel) draftSettings() (appSettings, error) {
 		return v, messageError(locales.InvalidHistoryLimit)
 	}
 	v.ClipboardLimit = n
+	v.ExcludedApps = strings.TrimSpace(p.exclude.Get())
+	v.ExpiryDays, err = strconv.Atoi(strings.TrimSpace(p.expiry.Get()))
+	if err != nil {
+		return v, messageError(locales.InvalidDays)
+	}
 	return normalizedSettings(v), nil
 }
 
@@ -438,7 +437,7 @@ func (p *settingsPanel) view() {
 					ui.Show(func() bool { return p.tab.Get() == "clipboard" }, p.clipboardSettings)
 					ui.Show(func() bool { return p.tab.Get() == "ai" }, p.aiSettings)
 					ui.Show(func() bool { return p.tab.Get() == "shortcuts" }, p.allShortcuts)
-					ui.Show(func() bool { return p.tab.Get() == "permissions" }, p.permissionSettings)
+					ui.Show(func() bool { return p.tab.Get() == "permissions" }, func() { p.permissionSettings(); p.storageSettings() })
 				})
 			})
 			ui.Divider()
@@ -556,6 +555,10 @@ func (p *settingsPanel) clipboardSettings() {
 	})
 	settingsGroup("clipboard", locales.CaptureAndPaste(), func() {
 		settingsToggle(p.capture, locales.RecordHistory(), locales.RecordHistoryHelp())
+		settingsLine(locales.ExpiryDays(), locales.ExpiryHint(), func() { ui.TextInput(p.expiry).Label(locales.ExpiryDays()).Style(s.Width(80), s.Height(34)) })
+		settingsField(locales.ExcludeApps(), func() {
+			ui.TextInput(p.exclude).Placeholder(locales.ExcludeHint()).Label(locales.ExcludeApps()).Style(s.Height(34))
+		})
 		ui.Divider()
 		settingsToggle(p.paste, locales.DoubleClickPaste(), locales.DoubleClickPasteHelp())
 	})
@@ -583,6 +586,7 @@ func (p *settingsPanel) clearHistory() {
 		p.clearArmed.Set(true)
 		return
 	}
+	p.app.clips.clearUndo()
 	p.app.clips.store.clearRecent()
 	p.app.clips.refresh()
 	p.clearArmed.Set(false)
@@ -668,7 +672,9 @@ func (p *settingsPanel) recording(on bool) {
 		}
 		mygo.GlobalShortcut.UnregisterAll()
 	} else {
-		_ = p.app.registerShortcuts(p.app.settings)
+		if err := p.app.registerShortcuts(p.app.settings); err != nil {
+			p.status.Show(err.Error)
+		}
 		p.app.refreshCommand()
 	}
 }

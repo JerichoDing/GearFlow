@@ -7,8 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"log"
 	"mygo-demo/locales"
 	"net/url"
 	"os"
@@ -16,6 +14,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/egoist/mygo/transfer"
@@ -147,11 +146,7 @@ func contentID(items []clipItem) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 func shortText(v string, n int) string {
-	r := []rune(strings.ReplaceAll(v, "\n", " "))
-	if len(r) > n {
-		return string(r[:n]) + "…"
-	}
-	return string(r)
+	return strings.ReplaceAll(truncateRunes(v, n), "\n", " ")
 }
 func isPrivateClipboard(formats []string) bool {
 	for _, f := range formats {
@@ -166,7 +161,10 @@ func isPrivateClipboard(formats []string) bool {
 // The UI owns entries. A single writer serializes immutable snapshots in
 // order; a newer pending snapshot supersedes an older one.
 type historyStore struct {
-	limit int
+	limit   int
+	expiry  int
+	loadErr error
+	failed  atomic.Bool
 
 	entries []clipEntry
 	path    string
@@ -178,49 +176,61 @@ type historyFile struct {
 	Entries []clipEntry `json:"entries"`
 }
 
+const maxHistoryFileBytes = 128 << 20
+
+func readHistory(path string) ([]clipEntry, error) {
+	if path == "" {
+		return nil, nil
+	}
+	b, err := readBounded(path, maxHistoryFileBytes)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var saved historyFile
+	if json.Unmarshal(b, &saved) != nil || saved.Version != 1 {
+		return nil, messageError(locales.InvalidHistory)
+	}
+	var rows []clipEntry
+	total := 0
+	seen := map[string]bool{}
+	for _, e := range saved.Entries {
+		total += e.size()
+		if total > maxHistoryBytes || e.size() == 0 || e.size() > maxEntryBytes || seen[e.ID] || contentID(e.Items) != e.ID {
+			return nil, messageError(locales.InvalidHistory)
+		}
+		seen[e.ID] = true
+		valid, err := entryFromData(e.data(), e.Source, e.CreatedAt)
+		if err != nil || valid.ID != e.ID {
+			return nil, messageError(locales.InvalidHistory)
+		}
+		valid.Favorite = e.Favorite
+		if len(e.SourcePath) <= 4096 && !strings.ContainsRune(e.SourcePath, 0) {
+			valid.SourcePath = e.SourcePath
+		}
+		rows = append(rows, valid)
+	}
+	return rows, nil
+}
 func openHistory(path string) (*historyStore, error) {
 	h := &historyStore{path: path, writes: make(chan []clipEntry, 1)}
-	var loadErr error
-	if path != "" {
-		f, err := os.Open(path)
-		if err == nil {
-			var saved historyFile
-			err = json.NewDecoder(io.LimitReader(f, maxHistoryBytes*2)).Decode(&saved)
-			f.Close()
-			if err == nil && saved.Version == 1 {
-				for _, e := range saved.Entries {
-					if e.size() > maxEntryBytes || e.size() == 0 || contentID(e.Items) != e.ID {
-						continue
-					}
-					// Reconstruct metadata from accepted data, rather than trust
-					// an arbitrary stored kind or preview.
-					valid, err := entryFromData(e.data(), e.Source, e.CreatedAt)
-					if err == nil {
-						valid.Favorite = e.Favorite
-						if len(e.SourcePath) <= 4096 && !strings.ContainsRune(e.SourcePath, 0) {
-							valid.SourcePath = e.SourcePath
-						}
-						h.entries = append(h.entries, valid)
-					}
-				}
-				h.trim()
-			} else {
-				loadErr = fmt.Errorf("invalid clipboard history: %v", err)
-			}
-		} else if !errors.Is(err, os.ErrNotExist) {
-			loadErr = err
-		}
-	}
+	h.entries, h.loadErr = readHistory(path)
+	h.trim()
 	h.wg.Add(1)
 	go func() {
 		defer h.wg.Done()
 		for entries := range h.writes {
 			if err := writeHistory(h.path, entries); err != nil {
-				log.Printf("save clipboard history: %v", err)
+				h.failed.Store(true)
+				incident("clipboard_save")
+			} else {
+				h.failed.Store(false)
 			}
 		}
 	}()
-	return h, loadErr
+	return h, h.loadErr
 }
 func (h *historyStore) add(e clipEntry) {
 	for _, old := range h.entries {
@@ -268,7 +278,17 @@ func (h *historyStore) clearRecent() {
 	h.save()
 }
 
+func (h *historyStore) expire(now time.Time) bool {
+	if h.expiry <= 0 {
+		return false
+	}
+	before := len(h.entries)
+	cutoff := now.AddDate(0, 0, -h.expiry)
+	h.entries = slices.DeleteFunc(h.entries, func(e clipEntry) bool { return !e.Favorite && e.CreatedAt.Before(cutoff) })
+	return len(h.entries) != before
+}
 func (h *historyStore) trim() {
+	h.expire(time.Now())
 	// Reserve storage for favorites before admitting recent entries, so a new
 	// copy or a lower recent-history limit can never silently evict a favorite.
 	reserved := 0
@@ -302,6 +322,9 @@ func (h *historyStore) trim() {
 	h.entries = kept
 }
 func (h *historyStore) save() {
+	if h.loadErr != nil {
+		return
+	}
 	snapshot := slices.Clone(h.entries)
 	select {
 	case h.writes <- snapshot:
@@ -318,27 +341,18 @@ func writeHistory(path string, entries []clipEntry) error {
 	if path == "" {
 		return nil
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-		return err
+	// Text and title are reconstructed from the stored representations on load.
+	disk := slices.Clone(entries)
+	for i := range disk {
+		disk[i].Text = ""
+		disk[i].Title = ""
 	}
-	f, err := os.CreateTemp(filepath.Dir(path), ".clipboard-*")
+	b, err := json.Marshal(historyFile{Version: 1, Entries: disk})
 	if err != nil {
 		return err
 	}
-	tmp := f.Name()
-	defer os.Remove(tmp)
-	if err = f.Chmod(0600); err == nil {
-		err = json.NewEncoder(f).Encode(historyFile{Version: 1, Entries: entries})
+	if len(b) > maxHistoryFileBytes {
+		return messageError(locales.HistoryOversize)
 	}
-	if err == nil {
-		err = f.Sync()
-	}
-	closeErr := f.Close()
-	if err != nil {
-		return err
-	}
-	if closeErr != nil {
-		return closeErr
-	}
-	return os.Rename(tmp, path)
+	return persist(path, b)
 }

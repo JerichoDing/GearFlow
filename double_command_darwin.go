@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"sync"
 	"time"
-	"unsafe"
 
 	"github.com/ebitengine/purego"
 )
@@ -68,12 +67,12 @@ func loadCommandTap() error {
 			}
 			purego.RegisterFunc(b.fn, sym)
 		}
-		mode, err := purego.Dlsym(cf, "kCFRunLoopCommonModes")
+		mode, err := cfReference(cf, "kCFRunLoopCommonModes")
 		if err != nil {
 			commandTap.err = err
 			return
 		}
-		commandTap.mode = *(*uintptr)(unsafe.Pointer(mode))
+		commandTap.mode = mode
 		commandTap.callback = purego.NewCallback(func(proxy uintptr, typ uint32, event, user uintptr) uintptr {
 			return handleCommandTapEvent(typ, event, time.Now())
 		})

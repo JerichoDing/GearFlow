@@ -25,7 +25,13 @@ import (
 // can propose a write; only the application's confirmation UI calls Apply.
 func localToolDefinitions() []AIToolDefinition {
 	object := func(properties map[string]any, required ...string) map[string]any {
-		return map[string]any{"type": "object", "properties": properties, "required": required, "additionalProperties": false}
+		// A nil variadic slice encodes as null, which invalidates the
+		// entire tools array on providers that validate JSON Schema.
+		schema := map[string]any{"type": "object", "properties": properties, "additionalProperties": false}
+		if len(required) > 0 {
+			schema["required"] = required
+		}
+		return schema
 	}
 	str := func(description string) map[string]any {
 		return map[string]any{"type": "string", "description": description}

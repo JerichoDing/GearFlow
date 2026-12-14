@@ -9,7 +9,6 @@ import (
 	"io"
 	"mygo-demo/locales"
 	"os"
-	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
@@ -22,6 +21,7 @@ const (
 )
 
 type ChatSession struct {
+	Pinned    bool          `json:"pinned,omitempty"`
 	ID        string        `json:"id"`
 	Title     string        `json:"title"`
 	UpdatedAt time.Time     `json:"updatedAt"`
@@ -102,7 +102,15 @@ func cloneChatSessions(sessions []ChatSession) []ChatSession {
 
 func (s *ChatStore) List() []ChatSession {
 	out := cloneChatSessions(s.sessions)
-	slices.SortStableFunc(out, func(a, b ChatSession) int { return b.UpdatedAt.Compare(a.UpdatedAt) })
+	slices.SortStableFunc(out, func(a, b ChatSession) int {
+		if a.Pinned != b.Pinned {
+			if a.Pinned {
+				return -1
+			}
+			return 1
+		}
+		return b.UpdatedAt.Compare(a.UpdatedAt)
+	})
 	return out
 }
 func (s *ChatStore) Get(id string) (ChatSession, bool) {
@@ -188,7 +196,7 @@ func (s *ChatStore) commit(sessions []ChatSession) error {
 	if s.loadErr != nil {
 		return s.loadErr
 	}
-	b, err := json.MarshalIndent(chatHistoryFile{Version: 1, Sessions: sessions}, "", "  ")
+	b, err := json.Marshal(chatHistoryFile{Version: 1, Sessions: sessions})
 	if err != nil {
 		return messageError(locales.SaveHistory)
 	}
@@ -204,32 +212,7 @@ func (s *ChatStore) commit(sessions []ChatSession) error {
 	return nil
 }
 
-func writeChatHistory(path string, b []byte) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-		return err
-	}
-	f, err := os.CreateTemp(filepath.Dir(path), ".chat-history-*")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(f.Name())
-	if err := f.Chmod(0600); err != nil {
-		f.Close()
-		return err
-	}
-	if _, err := f.Write(b); err != nil {
-		f.Close()
-		return err
-	}
-	if err := f.Sync(); err != nil {
-		f.Close()
-		return err
-	}
-	if err := f.Close(); err != nil {
-		return err
-	}
-	return os.Rename(f.Name(), path)
-}
+func writeChatHistory(path string, b []byte) error { return persist(path, b) }
 
 // Save only a continuation of the currently saved messages. A late response
 // must not recreate a deleted chat or overwrite a newly started request.
@@ -242,6 +225,7 @@ func saveConversationProgress(store *ChatStore, next ChatSession) (bool, error) 
 		return false, nil
 	}
 	next.Title = current.Title
+	next.Pinned = current.Pinned
 	if err := store.Upsert(next); err != nil {
 		return false, err
 	}

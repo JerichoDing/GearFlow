@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"math"
 	"mygo-demo/locales"
 	"runtime"
 	"strings"
@@ -10,8 +11,8 @@ import (
 
 	"github.com/egoist/mygo"
 	s "github.com/egoist/mygo/style"
-	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
+	"github.com/egoist/mygo/ui/markdown"
 )
 
 type messageRow struct {
@@ -19,6 +20,17 @@ type messageRow struct {
 	Message ChatMessage
 }
 type aiPanel struct {
+	drafts              map[string]string
+	draftPath           string
+	timer               *time.Timer
+	partial, modelLabel *ui.Signal[string]
+	failure             *liveText
+	mode                *ui.Signal[replyMode]
+	configured          *ui.Signal[bool]
+	scroll              *ui.ScrollState
+
+	dispatch             func(func())
+	readKey              func(string) ([]byte, error)
 	app                  *application
 	window               *mygo.Window
 	store                *ChatStore
@@ -42,14 +54,18 @@ func newAIPanel(a *application) *aiPanel {
 	if err != nil {
 		p.status.Show(func() string { return locales.ChatHistoryRead() + err.Error() })
 	}
-	if rows := store.List(); len(rows) > 0 {
-		p.selectSession(rows[0].ID)
-	}
+	p.dispatch = func(fn func()) { p.window.Update(fn) }
+	p.readKey = func(base string) ([]byte, error) { return credentialStore().Get(aiSecretKey(base)) }
+	p.failure = newLiveText()
+	p.mode = ui.NewSignal(replyMode{})
+	p.configured = ui.NewSignal(a.settings.AIModel != "" && a.settings.AIBaseURL != "")
+	p.initDrafts()
 	return p
 }
 func (p *aiPanel) show() {
 	if p.window == nil {
 		p.window = mygo.NewWindow(mygo.WindowOptions{Title: "GearFlow AI", Width: 940, Height: 660, MinWidth: 820, MinHeight: 640, Content: ui.View(p.view)})
+		p.window.OnHide(p.saveDrafts)
 		p.window.OnClose(func(e *mygo.CloseEvent) {
 			if !p.app.quitting {
 				e.PreventDefault()
@@ -62,8 +78,13 @@ func (p *aiPanel) show() {
 	p.input.Focus()
 }
 func (p *aiPanel) stop() {
+	p.failure.Set("")
+	p.partial.Set("")
 	p.generation++
 	if p.cancel != nil {
+		if v, ok := p.store.Get(p.current); ok {
+			p.messages.Set(v.Messages)
+		}
 		p.cancel()
 		p.cancel = nil
 	}
@@ -73,52 +94,75 @@ func (p *aiPanel) stop() {
 }
 func (p *aiPanel) refresh() { p.sessions.Set(p.store.List()) }
 func (p *aiPanel) selectSession(id string) {
-	p.stop()
-	v, ok := p.store.Get(id)
-	if !ok {
+	if id == p.current {
 		return
 	}
-	p.current = id
-	if p.selected != nil {
-		p.selected.Set(id)
-	}
-	p.title.Set(editableChatTitle(v))
-	p.messages.Set(v.Messages)
-	p.draft.Set("")
-	p.deleteArmed.Set(false)
+	p.stop()
+	p.remember()
+	p.switchTo(id)
+	p.saveDrafts()
 }
 func (p *aiPanel) newSession() {
 	p.stop()
-	v, e := p.store.New("")
-	if e != nil {
-		p.status.Show(e.Error)
+	v, err := p.store.New("")
+	if err != nil {
+		p.status.Show(err.Error)
 		return
 	}
-	p.current = v.ID
-	if p.selected != nil {
-		p.selected.Set(v.ID)
+	p.remember()
+	if p.current == "" {
+		p.drafts[v.ID] = p.draft.Peek()
+		delete(p.drafts, "")
 	}
-	p.title.Set(editableChatTitle(v))
-	p.messages.Set(nil)
-	p.draft.Set("")
+	p.switchTo(v.ID)
 	p.refresh()
-	p.deleteArmed.Set(false)
+	p.saveDrafts()
 }
 func (p *aiPanel) view() {
 	applyDesignTheme()
+	ui.Watch(p.draft.Get, func(string, string) { p.deferDraft() })
+	scroll := ui.NewScrollState()
+	p.scroll = scroll
+	ui.Watch(scroll.MaxY, func(now, old float32) {
+		if scroll.Y() >= old-32 {
+			scroll.ScrollTo(0, now)
+		}
+	})
 	if p.selected == nil {
 		p.selected = ui.NewSignal(p.current)
 	}
+	ui.Watch(p.selected.Get, func(string, string) { scroll.ScrollTo(0, math.MaxFloat32) })
 	ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
 		p.sidebar()
 		ui.Column().Style(s.Height(s.Fill), s.Grow(1), s.MinWidth(0)).Children(func() {
-			ui.Row().Style(s.Padding(16, 24), s.Gap(10), s.Align(s.Center), s.NoShrink(true)).Children(func() {
-				icon("chat", 18).Style(s.TextColor(s.Palette.TextMuted))
+			ui.Row().Style(s.Padding(10, 22), s.Gap(10), s.Align(s.Center), s.NoShrink(true)).Children(func() {
+
 				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3)).Children(func() {
 					ui.TextInputBase(p.title).Placeholder(locales.NewChatTitle()).OnSubmit(p.rename).Label(locales.ChatTitle()).Style(s.FontSize(15), s.FontWeight(600), s.Padding(3, 0))
-					ui.Text(locales.Assistant()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+					ui.ButtonBase().Label(locales.ConfigureAI).Tooltip(locales.ConfigureAI).OnClick(p.app.showAISettings).Style(s.Gap(5), s.Align(s.Center), s.Justify(s.Start), s.TextColor(s.Palette.TextMuted), s.Hover(s.TextColor(designAccentInk))).Children(func() {
+						ui.Text(p.modelLabel).Style(s.FontSize(11), s.SingleLine(true), s.MinWidth(0)).TooltipTruncated()
+						icon("sliders", 12)
+					})
 				})
 				ui.Show(func() bool { return !p.deleteArmed.Get() }, func() {
+					ui.Show(func() bool { return p.selected.Get() != "" }, func() {
+						ui.ButtonBase().Label(func() string {
+							if p.pinned() {
+								return locales.UnpinItem()
+							}
+							return locales.PinItem()
+						}).Tooltip(func() string {
+							if p.pinned() {
+								return locales.UnpinItem()
+							}
+							return locales.PinItem()
+						}).OnClick(func() { p.pin(p.current) }).Style(s.Width(32), s.Height(32), s.Radius(6), s.Dynamic(func() s.Attr {
+							if p.pinned() {
+								return s.Of(s.Background(designAccentSoft), s.TextColor(designAccentInk))
+							}
+							return s.Of(s.TextColor(s.Palette.TextMuted))
+						})).Children(func() { icon("star", 16) })
+					})
 					iconButton("edit", locales.SaveChatTitle(), p.rename).Disabled(func() bool { return p.selected.Get() == "" })
 					iconButton("trash", locales.DeleteChat(), func() { p.deleteArmed.Set(true) }).Disabled(func() bool { return p.selected.Get() == "" })
 				})
@@ -129,8 +173,8 @@ func (p *aiPanel) view() {
 				})
 			})
 			ui.Divider()
-			ui.ScrollView().Style(s.Grow(1), s.Height(0)).Children(func() {
-				ui.Column().Style(s.Gap(16), s.Padding(24)).Children(func() {
+			ui.ScrollView().TrackScroll(scroll).Style(s.Grow(1), s.Height(0)).Children(func() {
+				ui.Column().Style(s.Gap(18), s.Padding(18, 24)).Children(func() {
 					ui.Show(func() bool { return len(p.messages.Get()) == 0 }, p.emptyState)
 					ui.For(func() []messageRow {
 						var rows []messageRow
@@ -138,22 +182,26 @@ func (p *aiPanel) view() {
 							rows = append(rows, messageRow{i, m})
 						}
 						return rows
-					}, func(row messageRow) int { return row.Index }, func(row messageRow) { p.message(row.Message) })
+					}, func(row messageRow) int { return row.Index }, p.message)
+					ui.Show(func() bool { return p.busy.Get() && p.pending.Get() == "" }, func() {
+						ui.Column().Style(s.Gap(6)).Children(func() {
+							p.assistantHeader(locales.Assistant(), "sparkles", nil)
+							ui.Show(func() bool { return p.partial.Get() == "" }, func() { ui.Text(locales.WaitingReply).Style(mutedText()) })
+							ui.Show(func() bool { return p.partial.Get() != "" }, func() { markdown.Stream(p.partial, false, &markdown.Options{WrapCode: true}) })
+						})
+					})
 				})
 			})
-			ui.Column().Style(s.Padding(0, 24, 18, 24), s.Gap(12), s.NoShrink(true)).Children(func() {
+			ui.Column().Style(s.Padding(6, 22, 14, 22), s.Gap(8), s.NoShrink(true)).Children(func() {
+				p.replyControls()
 				ui.Show(func() bool { return p.pending.Get() != "" }, p.confirmation)
-				ui.Show(func() bool { return p.status.Get() != "" }, func() {
+				ui.Show(func() bool { return p.status.Get() != "" && !p.busy.Get() }, func() {
 					ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-						icon("info", 13).Style(s.TextColor(s.Palette.TextMuted))
-						ui.Text(p.status.Get).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Grow(1))
+						icon("info", 14).Style(s.TextColor(s.Palette.TextMuted))
+						ui.Text(p.status.Get).Style(mutedText(), s.Grow(1), s.MinWidth(0), s.MaxLines(2)).TooltipTruncated()
 					})
 				})
 				p.composer()
-				ui.Row().Style(s.Gap(5), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-					icon("lock", 11).Style(s.TextColor(s.Palette.TextMuted))
-					ui.Text(locales.ChatPrivacy()).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted))
-				})
 			})
 		})
 	})
@@ -182,7 +230,7 @@ func (p *aiPanel) sidebar() {
 		actionButton("plus", locales.NewChat(), false, p.newSession).Style(s.Width(s.Fill))
 		ui.Row().Style(s.Padding(7, 9), s.Gap(6), s.Align(s.Center), s.Radius(7), s.Background(s.Palette.Background), s.BorderWidth(1), s.BorderColor(s.Palette.Border), s.FocusWithin(s.BorderColor(s.Palette.Accent))).Children(func() {
 			icon("search", 14).Style(s.TextColor(s.Palette.TextMuted))
-			ui.TextInputBase(p.filter).Placeholder(locales.SearchChats()).Label(locales.FindChats()).Style(s.Grow(1), s.MinWidth(0), s.FontSize(12)).FocusRing(false)
+			ui.TextInputBase(p.filter).Placeholder(locales.ChatSearch()).Label(locales.FindChats()).Style(s.Grow(1), s.MinWidth(0), s.FontSize(12)).FocusRing(false)
 		})
 		ui.Column().Style(s.Grow(1), s.Height(0), s.Gap(8)).Children(func() {
 			ui.Text(locales.RecentChats()).Style(s.Padding(0, 8), s.FontSize(11), s.TextColor(s.Palette.TextMuted))
@@ -190,7 +238,8 @@ func (p *aiPanel) sidebar() {
 				ui.Column().Style(s.Gap(4)).Children(func() {
 					ui.For(p.sessions, func(v ChatSession) string { return v.ID }, func(v ChatSession) {
 						ui.Show(func() bool {
-							return strings.Contains(strings.ToLower(displayedChatTitle(v)), strings.ToLower(p.filter.Get()))
+							ok, _ := chatMatch(v, p.filter.Get())
+							return ok
 						}, func() {
 							ui.ButtonBase().Label(func() string { return displayedChatTitle(v) }).Tooltip(func() string { return displayedChatTitle(v) }).Selected(func() bool { return p.selected.Get() == v.ID }).Style(s.Width(s.Fill), s.Padding(10, 9), s.Gap(8), s.Justify(s.Start), s.Radius(7), s.Hover(s.Background(s.Palette.SurfaceHover)), s.Checked(s.Background(designAccentSoft), s.TextColor(designAccentInk)), s.Dynamic(func() s.Attr {
 								if p.selected.Get() == v.ID {
@@ -198,11 +247,26 @@ func (p *aiPanel) sidebar() {
 								}
 								return s.Of(s.Background(s.Transparent), s.TextColor(s.Palette.TextMuted))
 							})).OnClick(func() { p.selectSession(v.ID) }).Children(func() {
-								icon("chat", 14)
+								if v.Pinned {
+									icon("star", 14)
+								} else {
+									icon("chat", 14)
+								}
 								ui.Text(func() string { return displayedChatTitle(v) }).Style(s.FontSize(12), s.SingleLine(true), s.Grow(1), s.MinWidth(0))
 							})
 						})
 					})
+					ui.Show(func() bool {
+						if p.filter.Get() == "" || len(p.sessions.Get()) == 0 {
+							return false
+						}
+						for _, v := range p.sessions.Get() {
+							if ok, _ := chatMatch(v, p.filter.Get()); ok {
+								return false
+							}
+						}
+						return true
+					}, func() { ui.Text(locales.NoMatchingChats).Style(mutedText(), s.Padding(10)) })
 					ui.Show(func() bool { return len(p.sessions.Get()) == 0 }, func() {
 						ui.Text(locales.EmptyChatList()).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Padding(12, 8))
 					})
@@ -218,6 +282,10 @@ func (p *aiPanel) sidebar() {
 }
 
 func (p *aiPanel) emptyState() {
+	ui.Show(p.configured, p.suggestions)
+	ui.Show(func() bool { return !p.configured.Get() }, p.setup)
+}
+func (p *aiPanel) setup() {
 	ui.Column().Style(s.Align(s.Center), s.Gap(12), s.Padding(42, 20, 30, 20)).Children(func() {
 		brandMark(52)
 		ui.Text(locales.Welcome()).Style(s.FontSize(25), s.FontWeight(600))
@@ -228,33 +296,6 @@ func (p *aiPanel) emptyState() {
 		}
 		ui.Text(detail).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 		actionButton("sliders", locales.ConfigureAI(), false, p.app.showAISettings).Style(s.MarginTop(8))
-	})
-}
-
-func (p *aiPanel) message(m ChatMessage) {
-	label, glyph := locales.Assistant(), "sparkles"
-	if m.Role == "user" {
-		label, glyph = locales.You(), "chat"
-	} else if m.Role == "tool" {
-		label, glyph = locales.LocalResults(), "sliders"
-	}
-	card := ui.Column().Style(designCard(), s.Padding(14, 16), s.Gap(8))
-	if m.Role == "user" {
-		card.Style(s.Background(designAccentSoft), s.BorderColor(s.Transparent))
-	}
-	card.Children(func() {
-		ui.Row().Style(s.Gap(7), s.Align(s.Center)).Children(func() {
-			icon(glyph, 14).Style(s.TextColor(designAccentInk))
-			ui.Text(label).Style(s.Grow(1), s.FontSize(11), s.FontWeight(600), s.TextColor(s.Palette.TextMuted))
-			iconButton("copy", locales.CopyMessage(), func() {
-				_ = mygo.Clipboard.Write(transfer.New(transfer.NewItem(transfer.Bytes(transfer.Text, []byte(m.Content)))))
-			}).Style(s.Width(26), s.Height(26))
-		})
-		content := m.Content
-		if content == "" && len(m.ToolCalls) > 0 {
-			content = locales.ReadingSettings()
-		}
-		ui.Text(content).Style(s.FontSize(14), s.LineHeight(1.6))
 	})
 }
 
@@ -273,8 +314,8 @@ func (p *aiPanel) confirmation() {
 }
 
 func (p *aiPanel) composer() {
-	ui.Column().Style(designCard(), s.Padding(12), s.Gap(8), s.FocusWithin(s.BorderColor(s.Palette.Accent))).Children(func() {
-		p.input = ui.TextAreaBase(p.draft).Placeholder(locales.AskPlaceholder()).Lines(2, 4).Label(locales.AiMessage()).AutoFocus().Style(s.FontSize(14), s.Padding(3), s.MinWidth(0)).FocusRing(false)
+	ui.Column().Style(designCard(), s.Padding(10, 12), s.Gap(6), s.FocusWithin(s.BorderColor(s.Palette.Accent))).Children(func() {
+		p.input = ui.TextAreaBase(p.draft).Placeholder(locales.AskPlaceholder()).Lines(1, 6).Label(locales.AiMessage()).AutoFocus().Style(s.FontSize(14), s.Padding(3), s.MinWidth(0)).FocusRing(false)
 		p.input.OnKey(func(e ui.KeyEvent) bool {
 			if e.Key == ui.KeyEnter && e.Mods == ui.Cmd {
 				p.send()
@@ -288,14 +329,20 @@ func (p *aiPanel) composer() {
 			return false
 		})
 		ui.Row().Style(s.Gap(8), s.Align(s.Center)).Children(func() {
-			icon("sparkles", 14).Style(s.TextColor(s.Palette.TextMuted))
-			ui.Text("GearFlow AI").Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Grow(1))
-			keyCap(shortcutDisplay("CmdOrCtrl+Enter"))
+			icon("keyboard", 14).Style(s.TextColor(s.Palette.TextMuted))
+			ui.Text(locales.NewLineHint).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted), s.Grow(1))
 			ui.Show(p.busy, func() {
-				iconButton("stop", locales.StopGenerating(), func() { p.stop(); p.status.Show(locales.Stopped) }).Style(s.BorderWidth(1), s.BorderColor(s.Palette.Border))
+				actionButton("stop", locales.StopGenerating(), false, func() { p.stop(); p.status.Show(locales.Stopped); p.input.Focus() })
 			})
-			actionButton("send", locales.Send(), true, p.send).Disabled(func() bool { return p.busy.Get() || strings.TrimSpace(p.draft.Get()) == "" }).Tooltip(locales.SendShortcut() + shortcutDisplay("CmdOrCtrl+Enter"))
+			ui.Show(func() bool { return !p.busy.Get() }, func() {
+				keyCap(shortcutDisplay("CmdOrCtrl+Enter"))
+				actionButton("send", locales.Send(), true, p.send).Disabled(func() bool { return strings.TrimSpace(p.draft.Get()) == "" }).Tooltip(locales.SendShortcut() + shortcutDisplay("CmdOrCtrl+Enter"))
+			})
 		})
+	})
+	ui.Row().Style(s.Gap(5), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
+		icon("lock", 11).Style(s.TextColor(s.Palette.TextMuted))
+		ui.Text(locales.ChatPrivacy).Style(s.FontSize(10), s.TextColor(s.Palette.TextMuted))
 	})
 }
 
@@ -317,7 +364,11 @@ func (p *aiPanel) deleteSession() {
 		p.status.Show(e.Error)
 		return
 	}
+	p.status.Set("")
+	delete(p.drafts, p.current)
 	p.current = ""
+	p.draft.Set(p.drafts[""])
+	p.saveDrafts()
 	if p.selected != nil {
 		p.selected.Set("")
 	}
@@ -365,6 +416,10 @@ func (p *aiPanel) send() {
 		p.status.Show(locales.ChatDeleted)
 		return
 	}
+	// Re-sending the same unanswered text must not append a duplicate turn.
+	if n := len(session.Messages); n > 0 && session.Messages[n-1].Role == "user" && session.Messages[n-1].Content == text {
+		session.Messages = session.Messages[:n-1]
+	}
 	session.Messages = closePendingToolCalls(session.Messages)
 	session.Messages = append(session.Messages, ChatMessage{Role: "user", Content: text})
 	if e := p.store.Upsert(session); e != nil {
@@ -376,8 +431,19 @@ func (p *aiPanel) send() {
 	p.title.Set(editableChatTitle(session))
 	p.refresh()
 	p.draft.Set("")
+	p.saveDrafts()
+	p.startRequest(session, cfg, false)
+}
+func (p *aiPanel) startRequest(session ChatSession, cfg appSettings, retry bool) {
+	p.partial.Set("")
 	p.busy.Set(true)
-	p.status.Show(locales.Requesting)
+	p.status.Set("")
+	p.failure.Set("")
+	p.input.Focus()
+	if p.scroll != nil {
+		p.scroll.ScrollTo(0, math.MaxFloat32)
+	}
+	mode := p.mode.Peek()
 	ctx, cancel := context.WithCancel(context.Background())
 	p.cancel = cancel
 	p.generation++
@@ -385,22 +451,39 @@ func (p *aiPanel) send() {
 	locale := mygo.App.Locale()
 	go func() {
 		defer cancel()
-		key, e := credentialStore().Get(aiSecretKey(cfg.AIBaseURL))
+		key, e := p.readKey(cfg.AIBaseURL)
 		if errors.Is(e, mygo.ErrSecretNotFound) {
 			e = nil
 		}
 		if e != nil {
-			p.finish(gen, session, messageError(locales.CredentialAccessError))
+			p.finish(gen, session, messageError(locales.CredentialAccessError), retry)
 			return
 		}
 		var defs []AIToolDefinition
-		if cfg.LocalTools {
+		if cfg.LocalTools && !retry && !mode.noTools {
 			defs = localToolDefinitions()
 		}
 		hooks := aiConversationHooks{
 			locale: locale,
 			request: func(ctx context.Context, messages []ChatMessage, tools []AIToolDefinition) (ChatMessage, error) {
-				return requestAI(ctx, AIConfig{BaseURL: cfg.AIBaseURL, Model: cfg.AIModel, APIKey: string(key)}, messages, tools)
+				before := mode
+				reply, err := mode.request(ctx, AIConfig{BaseURL: cfg.AIBaseURL, Model: cfg.AIModel, APIKey: string(key)}, messages, tools, func(text string) {
+					p.dispatch(func() {
+						if gen == p.generation && p.current == session.ID && p.busy.Peek() {
+							p.partial.Set(text)
+						}
+					})
+				})
+				if err == nil && before != mode {
+					learned := mode
+					p.dispatch(func() {
+						active := p.app.settings
+						if gen == p.generation && active.AIModel == cfg.AIModel && active.AIBaseURL == cfg.AIBaseURL && active.LocalTools == cfg.LocalTools {
+							p.mode.Set(learned)
+						}
+					})
+				}
+				return reply, err
 			},
 			read: func(ctx context.Context, call AIToolCall) (string, error) {
 				return inspectLocalTool(ctx, call.Name, call.Arguments)
@@ -411,22 +494,23 @@ func (p *aiPanel) send() {
 					return "", err
 				}
 				decision := make(chan bool, 1)
-				p.window.Update(func() {
+				p.dispatch(func() {
 					if p.generation == gen && ctx.Err() == nil {
 						p.pending.Show(change.Summary)
 						p.decision = decision
-						p.status.Show(locales.WaitingForApproval)
+						p.status.Set("")
 					}
 				})
 				return applyAfterAIConfirmation(ctx, decision, change.Apply)
 			},
 			progress: func(snapshot ChatSession) error {
 				done := make(chan error, 1)
-				p.window.Update(func() {
+				p.dispatch(func() {
 					saved, err := saveConversationProgress(p.store, snapshot)
 					if saved {
 						p.refresh()
 						if p.current == snapshot.ID && p.generation == gen {
+							p.partial.Set("")
 							p.messages.Set(snapshot.Messages)
 						}
 					}
@@ -442,7 +526,7 @@ func (p *aiPanel) send() {
 			toolError: func(err error) {
 				var pe *PermissionRequiredError
 				if errors.As(err, &pe) {
-					p.window.Update(func() {
+					p.dispatch(func() {
 						if p.generation == gen && ctx.Err() == nil {
 							p.app.permissions.Show("files")
 						}
@@ -451,12 +535,36 @@ func (p *aiPanel) send() {
 			},
 		}
 		completed, err := runAIConversation(ctx, session, defs, hooks)
-		p.finish(gen, completed, err)
+		p.finish(gen, completed, err, retry)
 	}()
 }
-func (p *aiPanel) finish(gen uint64, session ChatSession, err error) {
-	p.window.Update(func() {
-		saved, saveErr := saveConversationProgress(p.store, session)
+func (p *aiPanel) finish(gen uint64, session ChatSession, err error, retry bool) {
+	p.dispatch(func() {
+		if p.app.quitting {
+			return
+		}
+		var saved bool
+		var saveErr error
+		if retry {
+			if gen != p.generation {
+				return
+			}
+			if current, ok := p.store.Get(session.ID); ok {
+				if err != nil {
+					session = current
+				} else {
+					session.Title = current.Title
+					session.Pinned = current.Pinned
+					saveErr = p.store.Upsert(session)
+					saved = saveErr == nil
+				}
+			}
+		} else {
+			if gen != p.generation && (len(session.Messages) == 0 || session.Messages[len(session.Messages)-1].Role != "tool") {
+				return
+			}
+			saved, saveErr = saveConversationProgress(p.store, session)
+		}
 		if saved {
 			p.refresh()
 		}
@@ -468,6 +576,7 @@ func (p *aiPanel) finish(gen uint64, session ChatSession, err error) {
 			}
 			return
 		}
+		p.partial.Set("")
 		p.busy.Set(false)
 		p.pending.Set("")
 		p.decision = nil
@@ -480,12 +589,19 @@ func (p *aiPanel) finish(gen uint64, session ChatSession, err error) {
 		} else if errors.Is(err, context.Canceled) {
 			p.status.Show(locales.StoppedWithResults)
 		} else if err != nil {
-			p.status.Show(func() string { return locales.RequestFailed() + err.Error() })
-		} else {
-			at := time.Now().Format("15:04")
-			p.status.Show(func() string { return locales.CompletedAt() + at })
+			p.failure.Show(err.Error)
 		}
 		// A storage failure must not hide a tool's actual result from the user.
 		p.messages.Set(session.Messages)
 	})
+}
+
+func (p *aiPanel) pinned() bool {
+	id := p.selected.Get()
+	for _, v := range p.sessions.Get() {
+		if v.ID == id {
+			return v.Pinned
+		}
+	}
+	return false
 }

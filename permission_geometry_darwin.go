@@ -1,6 +1,7 @@
 package main
 
 import (
+	"runtime"
 	"sync"
 
 	"github.com/ebitengine/purego"
@@ -54,6 +55,9 @@ func platformPermissionWindow() (mygo.Rectangle, bool) {
 	if !loadPermissionGeometry() {
 		return mygo.Rectangle{}, false
 	}
+	// An Objective-C autorelease pool must drain on its creating thread.
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
 	pool := objc.ID(objc.GetClass("NSAutoreleasePool")).Send(objc.RegisterName("new"))
 	defer pool.Send(objc.RegisterName("drain"))
 	stringValue := func(value string) objc.ID {

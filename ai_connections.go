@@ -117,6 +117,7 @@ func (p *settingsPanel) connectionFields() {
 					}
 				}).Children(func() { icon("chevron-down", 12) })
 			})
+			iconButton("link", locales.TestConnection(), func() { p.lookup(true) }).Tooltip(locales.TestModelHint()).Disabled(func() bool { return p.loadingModels.Get() || p.model.Get() == "" })
 			actionButton("", locales.FetchModels(), false, p.fetchModels).Disabled(func() bool { return p.loadingModels.Get() || strings.TrimSpace(p.url.Get()) == "" })
 		})
 	})
@@ -135,7 +136,9 @@ func (p *settingsPanel) resetModelLookup() {
 	p.modelStatus.Set("")
 }
 
-func (p *settingsPanel) fetchModels() {
+func (p *settingsPanel) fetchModels() { p.lookup(false) }
+func (p *settingsPanel) lookup(test bool) {
+	model := p.model.Peek()
 	base, key := strings.TrimSpace(p.url.Peek()), strings.TrimSpace(p.key.Peek())
 	if _, err := aiEndpoint(base); err != nil {
 		p.modelStatus.Show(err.Error)
@@ -145,7 +148,11 @@ func (p *settingsPanel) fetchModels() {
 	ctx, cancel := context.WithCancel(context.Background())
 	p.cancelModels = cancel
 	p.loadingModels.Set(true)
-	p.modelStatus.Show(locales.FetchingModels)
+	if test {
+		p.modelStatus.Show(locales.Requesting)
+	} else {
+		p.modelStatus.Show(locales.FetchingModels)
+	}
 	go func() {
 		request, stop := context.WithTimeout(ctx, 12*time.Second)
 		defer stop()
@@ -163,7 +170,11 @@ func (p *settingsPanel) fetchModels() {
 		}
 		var models []string
 		if err == nil {
-			models, err = discoverModels(request, base, key)
+			if test {
+				_, err = requestAI(request, AIConfig{BaseURL: base, Model: model, APIKey: key}, []ChatMessage{{Role: "user", Content: "Reply with OK."}}, nil)
+			} else {
+				models, err = discoverModels(request, base, key)
+			}
 		}
 		p.window.Update(func() {
 			if ctx.Err() != nil {
@@ -172,6 +183,16 @@ func (p *settingsPanel) fetchModels() {
 			cancel()
 			p.cancelModels = nil
 			p.loadingModels.Set(false)
+			if test {
+				if p.model.Peek() != model {
+					p.modelStatus.Set("")
+				} else if err != nil {
+					p.modelStatus.Show(err.Error)
+				} else {
+					p.modelStatus.Show(locales.ConnectionOK)
+				}
+				return
+			}
 			if err != nil {
 				p.modelStatus.Show(func() string { return err.Error() + " " + locales.ManualModelHint() })
 				return

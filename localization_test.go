@@ -56,7 +56,7 @@ func TestLiveLanguageSwitch(t *testing.T) {
 		l.chosen.Set("/B")
 		search.SetLocale("en")
 		if l.chosen.Peek() != "/B" || l.query.Peek() != "Tool" || !search.HasText("Tool B") {
-			t.Fatal("search selection or query lost")
+			t.Fatalf("selection=%q query=%q texts=%q", l.chosen.Peek(), l.query.Peek(), search.Texts())
 		}
 		saveLocalePreview(t, search, "search-en-"+mode)
 		search.SetLocale("zh-Hans")

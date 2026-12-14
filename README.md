@@ -14,6 +14,21 @@ GearFlow brings application search, clipboard history, and AI conversations toge
 - **macOS preferences:** Optionally allow AI to find and read supported local preferences and propose changes. Every write requires your confirmation and is checked before and after execution. This is not arbitrary shell or file access.
 - **Custom shortcuts:** Configure individual shortcuts for search, clipboard, AI, settings, and quit. The menu bar or system tray also provides access to these features.
 
+## Command center
+
+The default scope searches apps and built-in commands. An empty query prioritizes pinned, recent and frequently used apps. Type `/` to see commands or select a scope beside the input. Clipboard items and chats appear only in their respective scopes.
+
+| Input | Action |
+| --- | --- |
+| `/clip design` | Search clipboard content or sources and press Enter to reuse an item |
+| `/chat release` | Search titles and messages and press Enter to resume a chat |
+| `/settings`, `/shortcuts` | Open settings or the shortcut editor |
+| `/drawer`, `/ai`, `/refresh` | Open the clipboard drawer, open AI, or refresh apps |
+
+Press **Command+K / Ctrl+K** in search or the drawer for actions. Pin an app or chat, copy a path, preview an item, edit a copy, paste plain text or switch to a compact list. You have about ten seconds to undo an individual deletion. If GearFlow cannot verify the original input, it leaves the content on the clipboard and prompts you to paste manually.
+
+Translation, summary, rewriting and code explanation actions append to the current draft. Review it and send manually. Chats support streaming, stopping, retrying, regenerating and copying code. Retries disable local tools to avoid repeated writes. Testing a connection sends `Reply with OK.` to the selected model and may incur charges.
+
 ## Getting started
 
 | Action | macOS default | Windows default |
@@ -24,6 +39,8 @@ GearFlow brings application search, clipboard history, and AI conversations toge
 | Open settings | Gear icon or menu bar | Gear icon or system tray |
 
 In search, use the arrow keys and Enter to launch an app. Escape clears the query first, then closes the panel. In AI chat, press Command+Enter on macOS or Ctrl+Enter on Windows to send; Shift+Tab returns to search. AI has no global shortcut by default, but one can be configured in settings.
+
+Click the model name in the conversation header to open service settings. Enter adds a line break. Failed replies show the error, settings and retry together above the input. Retrying preserves your next draft. If a provider explicitly rejects tools or streaming, GearFlow tries without the rejected option and remembers a successful choice until you change the endpoint, model, local tools setting or restart. Partial streams are never replayed automatically.
 
 Configure an AI provider under **Settings → AI Services**. Enter a key if required, fetch the model list or provide a model ID, then save. Remote custom endpoints must use HTTPS; HTTP is allowed for loopback addresses such as `http://localhost:11434/v1`. The project does not provide an account, API key, or model quota.
 
@@ -36,6 +53,10 @@ Settings, clipboard history, and AI conversations are stored locally under `~/Li
 API keys are stored separately in the system credential service (Keychain on macOS), keyed by API endpoint, rather than in the settings or conversation JSON. Local history files are not encrypted backups. Messages in the current conversation are sent to the configured AI provider, along with approved preference results when the optional tools are used.
 
 Clipboard history skips content marked as concealed, temporary, or automatically generated. Recent history can be limited to 10–80 items; favorites are retained separately from clearing recent history. The representation data limit is 12 MiB per item and 48 MiB in total; serialized files may be larger.
+
+Pause capture from the drawer menu or exclude exact app names or full paths in settings, separated by commas. Source detection relies on the foreground app and can be inaccurate. Pause capture before copying sensitive data. Set expiry to zero to disable automatic cleanup. Favorites never expire.
+
+App usage and unsent drafts are stored locally in `usage.json` and `drafts.json`. The `.bak` files mirror the latest successful snapshot, including cleared history. If a file is damaged, open **Settings → Permissions**, confirm recovery or a reset, then restart. GearFlow keeps the damaged original with a timestamped `.damaged-` suffix. It may contain private information. Copied diagnostics include only the OS, architecture, Go version and event counts for this run.
 
 ## Build from source
 
@@ -74,6 +95,7 @@ GearFlow retains the `com.jericho.GearSys` bundle ID and `GearSys` data director
 ```sh
 go test ./...
 go test -race ./...
+GEARFLOW_STRESS=1 go test -v -run TestCenterInteractionLatency
 GOOS=windows GOARCH=amd64 go build -o /tmp/GearFlow.exe .
 GEARSYS_PREVIEW_DIR=/tmp/gearsys-previews go test -run 'TestViewPreviews|TestDesignPreviews|TestPermissionPreviews|TestLiveLanguageSwitch'
 ```

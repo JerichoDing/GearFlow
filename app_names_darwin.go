@@ -272,9 +272,9 @@ func applicationNameString(value objc.ID) string {
 	if length <= 0 || length > 1024 {
 		return ""
 	}
-	bytes := value.Send(objc.RegisterName("UTF8String"))
-	if bytes == 0 {
+	bytes := objc.Send[*byte](value, objc.RegisterName("UTF8String"))
+	if bytes == nil {
 		return ""
 	}
-	return string(unsafe.Slice((*byte)(unsafe.Pointer(uintptr(bytes))), length))
+	return string(unsafe.Slice(bytes, length))
 }
