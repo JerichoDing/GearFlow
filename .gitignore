@@ -1,6 +1,11 @@
 # Build output
 /build/
 
+# Release signing material
+mygo-update.key
+*.p12
+*.pfx
+
 # Go
 *.exe
 *.exe~

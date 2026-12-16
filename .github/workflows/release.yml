@@ -22,11 +22,22 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.select.outputs.version }}
+      publish: ${{ steps.signing.outputs.publish }}
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Check release signing configuration
+        id: signing
+        if: github.event_name == 'push'
+        env:
+          READY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY != '' && secrets.MACOS_CERTIFICATE != '' && secrets.MACOS_CERTIFICATE_PASSWORD != '' && secrets.APPLE_ID != '' && secrets.APPLE_TEAM_ID != '' && secrets.APPLE_APP_PASSWORD != '' }}
+        run: |
+          if [[ "$READY" != true ]]; then
+            echo "::warning::Release signing is not configured. Only test builds will be created. See docs/updates.md."
+          fi
+          echo "publish=$READY" >> "$GITHUB_OUTPUT"
       - name: Select the version for this commit
         id: select
         shell: python
@@ -69,7 +80,7 @@ jobs:
             platform: windows/amd64
             artifact: windows-amd64
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    timeout-minutes: 60
     env:
       VERSION: ${{ needs.version.outputs.version }}
       PLATFORM: ${{ matrix.platform }}
@@ -81,7 +92,58 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
-      - name: Package desktop app
+      - name: Prepare Developer ID and notarization
+        if: needs.version.outputs.publish == 'true' && runner.os == 'macOS'
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${MACOS_CERTIFICATE:?Missing Developer ID certificate}" "${MACOS_CERTIFICATE_PASSWORD:?}"
+          : "${APPLE_ID:?}" "${APPLE_TEAM_ID:?}" "${APPLE_APP_PASSWORD:?}"
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(openssl rand -base64 24)"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          printf '%s' "$MACOS_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$MACOS_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain"
+          security list-keychains -d user -s "$keychain" login.keychain
+          xcrun notarytool store-credentials GearFlow-Notary --keychain "$keychain" \
+            --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD"
+          jq --arg chain "$keychain" '.macos.notarize.keychain=$chain' mygo.json > config.tmp
+          mv config.tmp mygo.json
+      - name: Configure Windows Authenticode when available
+        if: needs.version.outputs.publish == 'true' && runner.os == 'Windows'
+        env:
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+        shell: pwsh
+        run: |
+          if ($env:WINDOWS_CERTIFICATE) {
+            $cert = Join-Path $env:RUNNER_TEMP "signing.pfx"
+            [IO.File]::WriteAllBytes($cert, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
+            $config = Get-Content mygo.json -Raw | ConvertFrom-Json -AsHashtable
+            $config.windows = @{certificate = $cert}
+            $config | ConvertTo-Json -Depth 20 | Set-Content mygo.json -Encoding utf8
+          } else {
+            Write-Output "::warning::Windows executable will have no Authenticode signature"
+          }
+      - name: Package signed updates
+        if: needs.version.outputs.publish == 'true'
+        env:
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+          MYGO_WINDOWS_CERTIFICATE_PASSWORD: ${{ runner.os == 'Windows' && secrets.WINDOWS_CERTIFICATE_PASSWORD || '' }}
+        shell: bash
+        run: |
+          ./scripts/package-updates.sh "$VERSION" "$PLATFORM"
+          mv "build/releases/$VERSION" packages
+      - name: Package desktop app for manual testing
+        if: needs.version.outputs.publish != 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -98,7 +160,7 @@ jobs:
             mv build/release/darwin-universal/*.dmg "$dest.dmg"
             hdiutil verify "$dest.dmg"
           else
-            mv build/release/windows-amd64/GearFlow.exe "$dest.exe"
+            mv build/release/windows-amd64/GearFlow.exe packages/GearFlow.exe
           fi
       - uses: actions/upload-artifact@v7
         with:
@@ -109,7 +171,7 @@ jobs:
 
   release:
     name: Publish v${{ needs.version.outputs.version }}
-    if: github.event_name == 'push'
+    if: needs.version.outputs.publish == 'true'
     needs: [version, checks, build]
     runs-on: ubuntu-latest
     permissions:
@@ -118,11 +180,19 @@ jobs:
       VERSION: ${{ needs.version.outputs.version }}
       GH_REPO: ${{ github.repository }}
     steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
       - uses: actions/download-artifact@v8
         with:
           path: packages
           pattern: gearflow-*
           merge-multiple: true
+      - name: Verify both manifests, archives and any deltas
+        run: go run ./cmd/verifyupdates "$VERSION" packages
       - name: Tag the tested commit and publish both packages
         env:
           GH_TOKEN: ${{ github.token }}
@@ -130,7 +200,9 @@ jobs:
         run: |
           set -euo pipefail
           tag="v$VERSION"
-          files=("GearFlow-$VERSION-macos-universal.dmg" "GearFlow-$VERSION-windows-amd64.exe")
+          files=("GearFlow-$VERSION-macos-universal.dmg" "GearFlow.exe")
+          shopt -s nullglob
+          files+=(update-*.json *.tar.gz *.delta)
           for file in "${files[@]}"; do
             test -s "$file"
           done
@@ -145,17 +217,20 @@ jobs:
           [[ "$(gh api "repos/$GH_REPO/commits/refs/tags/$tag" --jq .sha)" == "$GITHUB_SHA" ]]
 
           if existing=$(gh release view "$tag" --json isDraft,url); then
-            if [[ "$(jq -r .isDraft <<< "$existing")" == true ]]; then
-              gh release upload "$tag" "${files[@]}" --clobber
-              gh release edit "$tag" --draft=false
+            if [[ "$(jq -r .isDraft <<< "$existing")" == false ]]; then
+              jq -r .url <<< "$existing"
+              exit 0
             fi
+            gh release upload "$tag" "${files[@]}" --clobber
           else
-            args=(--verify-tag --title "GearFlow $tag" --generate-notes)
-            if [[ "$VERSION" == *-* ]]; then
-              args+=(--prerelease)
-            fi
-            gh release create "$tag" "${files[@]}" "${args[@]}" \
-              --notes "macOS universal DMG (ad hoc signed, not notarized) and Windows x64 portable EXE. SHA256SUMS.txt contains both checksums."
+            gh release create "$tag" "${files[@]}" --draft --verify-tag --title "GearFlow $tag" --generate-notes
           fi
-          gh release view "$tag" --json url,assets,isDraft | jq -e --arg dmg "${files[0]}" --arg exe "${files[1]}" '
-            select(.isDraft == false and ([.assets[] | select(.size > 0) | .name] | contains([$dmg, $exe, "SHA256SUMS.txt"]))) | .url'
+          expected=$(printf '%s\n' "${files[@]}" | jq -R . | jq -s .)
+          gh release view "$tag" --json assets | jq -e --argjson expected "$expected" '
+            [.assets[] | select(.size > 0) | .name] | contains($expected)'
+          if [[ "$VERSION" == *-* ]]; then
+            gh release edit "$tag" --draft=false --prerelease --latest=false
+          else
+            gh release edit "$tag" --draft=false --prerelease=false
+          fi
+          gh release view "$tag" --json url,isDraft | jq -e 'select(.isDraft == false) | .url'

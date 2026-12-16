@@ -26,6 +26,7 @@ type appSettings struct {
 	ClipboardShortcut  string                  `json:"clipboardShortcut"`
 	AIShortcut         string                  `json:"aiShortcut,omitempty"`
 	SettingsShortcut   string                  `json:"settingsShortcut,omitempty"`
+	UpdateShortcut     string                  `json:"updateShortcut,omitempty"`
 	QuitShortcut       string                  `json:"quitShortcut,omitempty"`
 	ExcludedApps       string                  `json:"excludedApps,omitempty"`
 	ExpiryDays         int                     `json:"expiryDays,omitempty"`
@@ -129,6 +130,7 @@ func writeSettings(path string, v appSettings) error {
 }
 
 type settingsPanel struct {
+	updates                                 updateSettings
 	language                                *ui.Signal[string]
 	window                                  *mygo.Window
 	app                                     *application
@@ -137,7 +139,7 @@ type settingsPanel struct {
 	searchMode                              *ui.Signal[string]
 	saved                                   *ui.Signal[appSettings]
 	apply                                   func(appSettings) error
-	settingsKey, quitKey                    *ui.Signal[ui.KeyShortcut]
+	settingsKey, updateKey, quitKey         *ui.Signal[ui.KeyShortcut]
 	searchKey, clipKey, aiKey               *ui.Signal[ui.KeyShortcut]
 	exclude, expiry, limit, url, model, key *ui.Signal[string]
 	provider                                *ui.Signal[string]
@@ -154,6 +156,7 @@ type settingsPanel struct {
 
 func newSettingsPanel(a *application) *settingsPanel {
 	p := &settingsPanel{
+		updates: newUpdateSettings(), updateKey: ui.NewSignal(ui.KeyShortcut{}),
 		app: a, apply: a.applySettings, saved: ui.NewSignalFunc(a.settings, sameSettings),
 		language: ui.NewSignal(""), tab: ui.NewSignal("search"), searchMode: ui.NewSignal("custom"),
 		searchKey: ui.NewSignal(ui.KeyShortcut{}), clipKey: ui.NewSignal(ui.KeyShortcut{}), aiKey: ui.NewSignal(ui.KeyShortcut{}),
@@ -171,6 +174,7 @@ func newSettingsPanel(a *application) *settingsPanel {
 func (p *settingsPanel) reload() {
 	v := p.app.settings
 	p.saved.Set(v)
+	p.updates.reset()
 	p.searchMode.Set("custom")
 	key := v.SearchShortcut
 	if key == "double-command" {
@@ -186,6 +190,8 @@ func (p *settingsPanel) reload() {
 	settings, _ := ui.ParseKeyShortcut(v.SettingsShortcut)
 	quit, _ := ui.ParseKeyShortcut(v.QuitShortcut)
 	p.settingsKey.Set(settings)
+	update, _ := ui.ParseKeyShortcut(v.UpdateShortcut)
+	p.updateKey.Set(update)
 	p.quitKey.Set(quit)
 	p.capture.Set(v.ClipboardEnabled)
 	p.paste.Set(v.AutoPaste)
@@ -247,7 +253,7 @@ func normalizedSettings(v appSettings) appSettings {
 func (p *settingsPanel) draftSettings() (appSettings, error) {
 	v := appSettings{
 		SearchShortcut: p.searchShortcutDraft(), ClipboardShortcut: p.clipKey.Get().Accelerator(), AIShortcut: p.aiKey.Get().Accelerator(),
-		SettingsShortcut: p.settingsKey.Get().Accelerator(), QuitShortcut: p.quitKey.Get().Accelerator(),
+		SettingsShortcut: p.settingsKey.Get().Accelerator(), UpdateShortcut: p.updateKey.Get().Accelerator(), QuitShortcut: p.quitKey.Get().Accelerator(),
 		ClipboardEnabled: p.capture.Get(), AutoPaste: p.paste.Get(), LocalTools: p.tools.Get(),
 		AIProvider: p.provider.Get(), AIConnections: p.connections, ClipboardPlacement: p.placement.Get(), AIBaseURL: p.url.Get(), AIModel: p.model.Get(),
 	}
@@ -268,7 +274,7 @@ func (p *settingsPanel) hasChanges() bool {
 	v, err := p.draftSettings()
 	keyChanged := strings.TrimSpace(p.key.Get()) != ""
 	saved := normalizedSettings(p.saved.Get())
-	return err != nil || keyChanged || len(p.pendingKeys) != 0 || !sameSettings(v, saved)
+	return p.updates.changed() || err != nil || keyChanged || len(p.pendingKeys) != 0 || !sameSettings(v, saved)
 }
 
 func settingsShortcutCap(value func() string, label string) {
@@ -429,6 +435,7 @@ func (p *settingsPanel) view() {
 			ui.Divider().Style(s.Margin(12, 10))
 			p.languagePicker()
 			p.navigation("permissions", locales.Permissions(), "shield")
+			p.navigation("about", locales.About(), "info")
 		})
 		ui.Column().Style(s.Height(s.Fill), s.Grow(1), s.MinWidth(0)).Children(func() {
 			ui.ScrollView().Style(s.Grow(1), s.Height(0)).Children(func() {
@@ -437,6 +444,7 @@ func (p *settingsPanel) view() {
 					ui.Show(func() bool { return p.tab.Get() == "clipboard" }, p.clipboardSettings)
 					ui.Show(func() bool { return p.tab.Get() == "ai" }, p.aiSettings)
 					ui.Show(func() bool { return p.tab.Get() == "shortcuts" }, p.allShortcuts)
+					ui.Show(func() bool { return p.tab.Get() == "about" }, p.aboutSettings)
 					ui.Show(func() bool { return p.tab.Get() == "permissions" }, func() { p.permissionSettings(); p.storageSettings() })
 				})
 			})
@@ -471,6 +479,8 @@ func (p *settingsPanel) allShortcuts() {
 					p.shortcutRecorder(p.aiKey, locales.AiShortcut())
 				case "settings":
 					p.shortcutRecorder(p.settingsKey, locales.SettingsShortcut())
+				case "update":
+					p.shortcutRecorder(p.updateKey, locales.UpdateShortcut())
 				case "quit":
 					p.shortcutRecorder(p.quitKey, locales.QuitShortcut())
 				}
@@ -705,6 +715,7 @@ func (p *settingsPanel) save() {
 		p.status.Show(e.Error)
 		return
 	}
+	p.updates.save()
 	clear(p.pendingKeys)
 	if p.app.ai != nil && (newKey != "" || previous.AIBaseURL != v.AIBaseURL || previous.AIModel != v.AIModel || previous.LocalTools != v.LocalTools) {
 		p.app.ai.stop()

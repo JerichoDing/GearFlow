@@ -30,6 +30,7 @@ func (v *appSettings) featureShortcuts() []featureShortcut {
 		{"clipboard", locales.TrayClipboard, &v.ClipboardShortcut, (*application).toggleClipboard, nil},
 		{"ai", locales.TrayAI, &v.AIShortcut, (*application).showAI, nil},
 		{"settings", locales.TraySettings, &v.SettingsShortcut, (*application).showSettings, nil},
+		{"update", locales.CheckForUpdates, &v.UpdateShortcut, (*application).checkForUpdates, nil},
 		{"quit", locales.Quit, &v.QuitShortcut, func(*application) { mygo.App.Quit() }, nil},
 	}
 }

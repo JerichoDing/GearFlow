@@ -138,7 +138,7 @@ func TestTrayMenuUsesSavedShortcutsAndCurrentLanguage(t *testing.T) {
 	defer window.Close()
 	window.SetLocale("zh-Hans")
 	items := a.trayMenu().Items()
-	if items[0].Label != "应用搜索" || items[1].Label != "剪切板历史" || items[2].Label != "AI 会话" || items[3].Label != "设置…" {
+	if items[0].Label != "应用搜索" || items[1].Label != "剪切板历史" || items[2].Label != "AI 会话" || items[3].Label != "设置…" || items[4].Label != "检查更新" {
 		t.Fatal("Chinese tray labels")
 	}
 	checkTrayShortcut(t, items[0], "double-command", "")
@@ -148,10 +148,11 @@ func TestTrayMenuUsesSavedShortcutsAndCurrentLanguage(t *testing.T) {
 	a.settings.ClipboardShortcut = "Ctrl+Shift+C"
 	a.settings.AIShortcut = "Ctrl+Alt+J"
 	a.settings.SettingsShortcut = "Ctrl+Alt+S"
+	a.settings.UpdateShortcut = "Ctrl+Alt+U"
 	a.settings.QuitShortcut = "Ctrl+Alt+Q"
 	window.SetLocale("en")
 	items = a.trayMenu().Items()
-	if items[0].Label != "Search" || items[1].Label != "Clipboard" || items[2].Label != "AI" || items[3].Label != "Settings…" || items[5].Label != "Quit" {
+	if items[0].Label != "Search" || items[1].Label != "Clipboard" || items[2].Label != "AI" || items[3].Label != "Settings…" || items[4].Label != "Check for Updates" || items[6].Label != "Quit" {
 		t.Fatal("English tray labels")
 	}
 	for _, feature := range a.settings.featureShortcuts() {

@@ -256,9 +256,9 @@ func TestAllShortcutsCanBeEditedAndClearedIndependently(t *testing.T) {
 	p.tab.Set("shortcuts")
 	p.apply = func(v appSettings) error { a.settings = v; return nil }
 	msgs := locales.In("zh-Hans")
-	keySignals := []*ui.Signal[ui.KeyShortcut]{p.searchKey, p.clipKey, p.aiKey, p.settingsKey, p.quitKey}
-	labels := []string{msgs.SearchShortcut(), msgs.ClipboardShortcut(), msgs.AiShortcut(), msgs.SettingsShortcut(), msgs.QuitShortcut()}
-	keys := []string{"Ctrl+Alt+A", "Ctrl+Alt+B", "Ctrl+Alt+C", "Ctrl+Alt+D", "Ctrl+Alt+E"}
+	keySignals := []*ui.Signal[ui.KeyShortcut]{p.searchKey, p.clipKey, p.aiKey, p.settingsKey, p.updateKey, p.quitKey}
+	labels := []string{msgs.SearchShortcut(), msgs.ClipboardShortcut(), msgs.AiShortcut(), msgs.SettingsShortcut(), msgs.UpdateShortcut(), msgs.QuitShortcut()}
+	keys := []string{"Ctrl+Alt+A", "Ctrl+Alt+B", "Ctrl+Alt+C", "Ctrl+Alt+D", "Ctrl+Alt+E", "Ctrl+Alt+F"}
 	if len(saved.featureShortcuts()) != len(labels) {
 		t.Fatal("a feature lacks a recorder test")
 	}

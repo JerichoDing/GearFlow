@@ -17,6 +17,7 @@ func TestSettingsRoundTrip(t *testing.T) {
 	v.AutoPaste = false
 	v.ClipboardPlacement = "right"
 	v.AIShortcut = "Ctrl+Alt+J"
+	v.UpdateShortcut = "Ctrl+Alt+U"
 	if e := writeSettings(path, v); e != nil {
 		t.Fatal(e)
 	}
@@ -88,7 +89,7 @@ func TestAIShortcutValidatesAgainstExistingBindings(t *testing.T) {
 		t.Fatal(err)
 	}
 	v, err := readSettings(path)
-	if err != nil || v.SearchShortcut != "Ctrl+Alt+J" || v.ClipboardShortcut != "Ctrl+Alt+V" || v.AIShortcut != "" || v.ClipboardLimit != 42 {
+	if err != nil || v.SearchShortcut != "Ctrl+Alt+J" || v.ClipboardShortcut != "Ctrl+Alt+V" || v.AIShortcut != "" || v.UpdateShortcut != "" || v.ClipboardLimit != 42 {
 		t.Fatalf("legacy settings changed: %+v, %v", v, err)
 	}
 	for _, key := range []string{"Alt+Ctrl+j", "Ctrl+Alt+V", "double-command", "J", "Ctrl+NotAKey"} {

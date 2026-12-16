@@ -3,6 +3,10 @@
   "identifier": "com.jericho.GearSys",
   "icon": "assets/brand/app-icon.png",
   "out": "build",
+  "updates": {
+    "github": "JerichoDing/GearFlow",
+    "publicKey": "cPj5LD4KMpTYQG+xvJuFK+6pC7MY5FqkwvcDCpOja1c="
+  },
   "macos": {
     "signingIdentity": "Developer ID Application: Xihu Ding (XZMKPL5R57)",
     "infoPlist": {

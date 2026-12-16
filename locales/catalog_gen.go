@@ -94,6 +94,246 @@ func (msgs Messages) ShortcutConflict() string {
 	return Catalog.Format(msgs.locale, "shortcutConflict", nil)
 }
 
+// About says "About"
+// in the language the app shows.
+func About() string {
+	return i18n.Say(func(l string) string { return In(l).About() })
+}
+
+// About says "About"
+// in the language of msgs.
+func (msgs Messages) About() string {
+	return Catalog.Format(msgs.locale, "about", nil)
+}
+
+// CheckForUpdates says "Check for Updates"
+// in the language the app shows.
+func CheckForUpdates() string {
+	return i18n.Say(func(l string) string { return In(l).CheckForUpdates() })
+}
+
+// CheckForUpdates says "Check for Updates"
+// in the language of msgs.
+func (msgs Messages) CheckForUpdates() string {
+	return Catalog.Format(msgs.locale, "checkForUpdates", nil)
+}
+
+// UpdateShortcut says "Check for updates shortcut"
+// in the language the app shows.
+func UpdateShortcut() string {
+	return i18n.Say(func(l string) string { return In(l).UpdateShortcut() })
+}
+
+// UpdateShortcut says "Check for updates shortcut"
+// in the language of msgs.
+func (msgs Messages) UpdateShortcut() string {
+	return Catalog.Format(msgs.locale, "updateShortcut", nil)
+}
+
+// SoftwareUpdates says "Software updates"
+// in the language the app shows.
+func SoftwareUpdates() string {
+	return i18n.Say(func(l string) string { return In(l).SoftwareUpdates() })
+}
+
+// SoftwareUpdates says "Software updates"
+// in the language of msgs.
+func (msgs Messages) SoftwareUpdates() string {
+	return Catalog.Format(msgs.locale, "softwareUpdates", nil)
+}
+
+// AutomaticChecks says "Automatically check for updates"
+// in the language the app shows.
+func AutomaticChecks() string {
+	return i18n.Say(func(l string) string { return In(l).AutomaticChecks() })
+}
+
+// AutomaticChecks says "Automatically check for updates"
+// in the language of msgs.
+func (msgs Messages) AutomaticChecks() string {
+	return Catalog.Format(msgs.locale, "automaticChecks", nil)
+}
+
+// AutomaticChecksHint says "Check at launch and daily while GearFlow is running."
+// in the language the app shows.
+func AutomaticChecksHint() string {
+	return i18n.Say(func(l string) string { return In(l).AutomaticChecksHint() })
+}
+
+// AutomaticChecksHint says "Check at launch and daily while GearFlow is running."
+// in the language of msgs.
+func (msgs Messages) AutomaticChecksHint() string {
+	return Catalog.Format(msgs.locale, "automaticChecksHint", nil)
+}
+
+// AutomaticDownloads says "Automatically download and install"
+// in the language the app shows.
+func AutomaticDownloads() string {
+	return i18n.Say(func(l string) string { return In(l).AutomaticDownloads() })
+}
+
+// AutomaticDownloads says "Automatically download and install"
+// in the language of msgs.
+func (msgs Messages) AutomaticDownloads() string {
+	return Catalog.Format(msgs.locale, "automaticDownloads", nil)
+}
+
+// AutomaticDownloadsHint says "When background checks find an update, install it for the next launch."
+// in the language the app shows.
+func AutomaticDownloadsHint() string {
+	return i18n.Say(func(l string) string { return In(l).AutomaticDownloadsHint() })
+}
+
+// AutomaticDownloadsHint says "When background checks find an update, install it for the next launch."
+// in the language of msgs.
+func (msgs Messages) AutomaticDownloadsHint() string {
+	return Catalog.Format(msgs.locale, "automaticDownloadsHint", nil)
+}
+
+// LastCheck says "Last successful check"
+// in the language the app shows.
+func LastCheck() string {
+	return i18n.Say(func(l string) string { return In(l).LastCheck() })
+}
+
+// LastCheck says "Last successful check"
+// in the language of msgs.
+func (msgs Messages) LastCheck() string {
+	return Catalog.Format(msgs.locale, "lastCheck", nil)
+}
+
+// NotChecked says "Never"
+// in the language the app shows.
+func NotChecked() string {
+	return i18n.Say(func(l string) string { return In(l).NotChecked() })
+}
+
+// NotChecked says "Never"
+// in the language of msgs.
+func (msgs Messages) NotChecked() string {
+	return Catalog.Format(msgs.locale, "notChecked", nil)
+}
+
+// ManualUpdate says "Download manually"
+// in the language the app shows.
+func ManualUpdate() string {
+	return i18n.Say(func(l string) string { return In(l).ManualUpdate() })
+}
+
+// ManualUpdate says "Download manually"
+// in the language of msgs.
+func (msgs Messages) ManualUpdate() string {
+	return Catalog.Format(msgs.locale, "manualUpdate", nil)
+}
+
+// ReleasesHint says "Get the latest release from GitHub if the in-app update fails."
+// in the language the app shows.
+func ReleasesHint() string {
+	return i18n.Say(func(l string) string { return In(l).ReleasesHint() })
+}
+
+// ReleasesHint says "Get the latest release from GitHub if the in-app update fails."
+// in the language of msgs.
+func (msgs Messages) ReleasesHint() string {
+	return Catalog.Format(msgs.locale, "releasesHint", nil)
+}
+
+// OpenReleaseFailed says "Couldn’t open the GitHub releases page."
+// in the language the app shows.
+func OpenReleaseFailed() string {
+	return i18n.Say(func(l string) string { return In(l).OpenReleaseFailed() })
+}
+
+// OpenReleaseFailed says "Couldn’t open the GitHub releases page."
+// in the language of msgs.
+func (msgs Messages) OpenReleaseFailed() string {
+	return Catalog.Format(msgs.locale, "openReleaseFailed", nil)
+}
+
+// DevelopmentVersion says "Development build"
+// in the language the app shows.
+func DevelopmentVersion() string {
+	return i18n.Say(func(l string) string { return In(l).DevelopmentVersion() })
+}
+
+// DevelopmentVersion says "Development build"
+// in the language of msgs.
+func (msgs Messages) DevelopmentVersion() string {
+	return Catalog.Format(msgs.locale, "developmentVersion", nil)
+}
+
+// RenamedExecutable says "Move this copy to its own writable folder, rename it GearFlow.exe, then reopen it to enable updates."
+// in the language the app shows.
+func RenamedExecutable() string {
+	return i18n.Say(func(l string) string { return In(l).RenamedExecutable() })
+}
+
+// RenamedExecutable says "Move this copy to its own writable folder, rename it GearFlow.exe, then reopen it to enable updates."
+// in the language of msgs.
+func (msgs Messages) RenamedExecutable() string {
+	return Catalog.Format(msgs.locale, "renamedExecutable", nil)
+}
+
+// UpdateReady says "Update installed. Check for updates again to restart."
+// in the language the app shows.
+func UpdateReady() string {
+	return i18n.Say(func(l string) string { return In(l).UpdateReady() })
+}
+
+// UpdateReady says "Update installed. Check for updates again to restart."
+// in the language of msgs.
+func (msgs Messages) UpdateReady() string {
+	return Catalog.Format(msgs.locale, "updateReady", nil)
+}
+
+// UpdateUnsaved says "Save or cancel your changes before restarting. Then check for updates again."
+// in the language the app shows.
+func UpdateUnsaved() string {
+	return i18n.Say(func(l string) string { return In(l).UpdateUnsaved() })
+}
+
+// UpdateUnsaved says "Save or cancel your changes before restarting. Then check for updates again."
+// in the language of msgs.
+func (msgs Messages) UpdateUnsaved() string {
+	return Catalog.Format(msgs.locale, "updateUnsaved", nil)
+}
+
+// UpdateBusy says "Wait for the AI reply to finish or stop it before restarting."
+// in the language the app shows.
+func UpdateBusy() string {
+	return i18n.Say(func(l string) string { return In(l).UpdateBusy() })
+}
+
+// UpdateBusy says "Wait for the AI reply to finish or stop it before restarting."
+// in the language of msgs.
+func (msgs Messages) UpdateBusy() string {
+	return Catalog.Format(msgs.locale, "updateBusy", nil)
+}
+
+// UpdateDraftRisk says "Your chat draft couldn’t be saved. Restarting may discard it."
+// in the language the app shows.
+func UpdateDraftRisk() string {
+	return i18n.Say(func(l string) string { return In(l).UpdateDraftRisk() })
+}
+
+// UpdateDraftRisk says "Your chat draft couldn’t be saved. Restarting may discard it."
+// in the language of msgs.
+func (msgs Messages) UpdateDraftRisk() string {
+	return Catalog.Format(msgs.locale, "updateDraftRisk", nil)
+}
+
+// ContinueQuit says "Quit anyway"
+// in the language the app shows.
+func ContinueQuit() string {
+	return i18n.Say(func(l string) string { return In(l).ContinueQuit() })
+}
+
+// ContinueQuit says "Quit anyway"
+// in the language of msgs.
+func (msgs Messages) ContinueQuit() string {
+	return Catalog.Format(msgs.locale, "continueQuit", nil)
+}
+
 // SearchTab says "App search"
 // in the language the app shows.
 func SearchTab() string {

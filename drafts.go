@@ -58,20 +58,24 @@ func (p *aiPanel) remember() {
 		p.drafts[p.current] = p.draft.Peek()
 	}
 }
-func (p *aiPanel) saveDrafts() {
+func (p *aiPanel) saveDrafts() { p.flushDrafts() }
+
+func (p *aiPanel) flushDrafts() bool {
 	if p.timer != nil {
 		p.timer.Stop()
 		p.timer = nil
 	}
 	p.remember()
 	if p.draftPath == "" || p.store.loadErr != nil {
-		return
+		return len(p.drafts) == 0
 	}
 	b, err := json.Marshal(draftFile{Current: p.current, Text: p.drafts})
 	if err != nil || len(b) > maxChatHistoryBytes || persist(p.draftPath, b) != nil {
 		incident("draft_save")
 		p.status.Show(locales.DraftError)
+		return false
 	}
+	return true
 }
 func (p *aiPanel) deferDraft() {
 	if p.window == nil {

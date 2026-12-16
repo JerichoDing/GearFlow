@@ -12,7 +12,7 @@ GearFlow brings application search, clipboard history, and AI conversations toge
 - **Clipboard history:** Search and reuse copied text, links, images, and files. Favorite items, choose a bottom or right-side layout, and optionally paste directly into a supported editable target. Supported clipboard representations are preserved where available; arbitrary native formats are not.
 - **AI conversations:** Connect to OpenAI, OpenRouter, local Ollama, or a custom OpenAI-compatible endpoint. Discover models or enter a model ID, manage local conversation history, and cancel requests.
 - **macOS preferences:** Optionally allow AI to find and read supported local preferences and propose changes. Every write requires your confirmation and is checked before and after execution. This is not arbitrary shell or file access.
-- **Custom shortcuts:** Configure individual shortcuts for search, clipboard, AI, settings, and quit. The menu bar or system tray also provides access to these features.
+- **Custom shortcuts:** Configure individual shortcuts for search, clipboard, AI, settings, checking for updates, and quit. The menu bar or system tray also provides access to these features.
 
 ## Command center
 
@@ -58,11 +58,15 @@ Pause capture from the drawer menu or exclude exact app names or full paths in s
 
 App usage and unsent drafts are stored locally in `usage.json` and `drafts.json`. The `.bak` files mirror the latest successful snapshot, including cleared history. If a file is damaged, open **Settings → Permissions**, confirm recovery or a reset, then restart. GearFlow keeps the damaged original with a timestamped `.damaged-` suffix. It may contain private information. Copied diagnostics include only the OS, architecture, Go version and event counts for this run.
 
+## In-app updates
+
+Choose **Check for Updates** from the tray or **Settings → About**. You can assign a shortcut in Settings. GearFlow checks at launch and daily by default. Automatic downloads and installation are opt-in. Updates take effect on the next launch. About also links to the latest release for manual downloads.
+
+Older builds require one manual installation of an update-enabled release. On macOS, copy the app to a writable application directory. On Windows, keep the name `GearFlow.exe` in its own writable folder.
+
 ## Automated releases
 
-Each push to `main` increments the patch number of the highest stable version tag, starting at `v2.0.2` for the first automated release. Once checks and builds pass on both platforms, GitHub Actions tags the commit and publishes the universal macOS DMG, portable Windows x64 EXE and `SHA256SUMS.txt` on [GitHub Releases](https://github.com/JerichoDing/GearFlow/releases). The automated macOS build uses ad hoc signing and has no notarization.
-
-Push an explicit tag such as `v2.1.0` to choose a version. Tags with suffixes such as `v2.1.0-rc.1` create prereleases. Rerunning a published build reuses the tag. Manual runs from the Actions page produce downloadable artifacts only.
+With signing configured, pushes to `main` increment the patch number. Explicit tags such as `v2.1.0` select a version. Prereleases like `v2.1.0-rc.1` stay outside the stable feed. After desktop checks, notarization and signature verification, the workflow publishes the DMG, portable EXE, update archives, manifests and checksums to [GitHub Releases](https://github.com/JerichoDing/GearFlow/releases). Manual runs and runs missing required credentials produce test artifacts only. See [local builds and CI setup](docs/updates.md).
 
 ## Build from source
 

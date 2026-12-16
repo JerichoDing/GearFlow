@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo"
+	"github.com/egoist/mygo/plugins/updater"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
@@ -33,6 +34,7 @@ type application struct {
 	clips         *clipboardPanel
 	tray          *mygo.Tray
 	quitting      bool
+	renamed       bool
 	stopClipboard func()
 	done          chan struct{}
 }
@@ -45,7 +47,12 @@ func main() {
 		return
 	}
 	mygo.App.SetName("GearFlow")
-	a := &application{done: make(chan struct{})}
+	exe, err := os.Executable()
+	renamed := runtime.GOOS == "windows" && !mygo.IsDev() && (err != nil || !isUpdateExecutable(exe))
+	if !renamed {
+		mygo.Use(updater.Plugin)
+	}
+	a := &application{done: make(chan struct{}), renamed: renamed}
 	mygo.App.SetActivationPolicy(mygo.ActivationPolicyAccessory)
 	mygo.App.OnWindowAllClosed(func() {})
 	mygo.App.OnSecondInstance(func([]string, string) {
@@ -53,7 +60,7 @@ func main() {
 			a.showSearch()
 		}
 	})
-	mygo.App.OnBeforeQuit(func(*mygo.QuitEvent) { a.quitting = true })
+	mygo.App.OnBeforeQuit(a.beforeQuit)
 	mygo.App.OnQuitCanceled(func() { a.quitting = false })
 	mygo.App.OnWillQuit(func(*mygo.QuitEvent) {
 		close(a.done)
@@ -120,6 +127,9 @@ func (a *application) ready() {
 	a.clips.store.trim()
 	a.clips.refresh()
 	a.preferences = newSettingsPanel(a)
+	if !a.renamed {
+		a.preferences.updates.connect()
+	}
 	a.preferences.language.Set(mygo.App.ChosenLocale())
 	a.ai = newAIPanel(a)
 	a.search.connect(a)
